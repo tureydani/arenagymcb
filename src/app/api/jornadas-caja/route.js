@@ -1,10 +1,14 @@
 import { NextResponse } from 'next/server';
 import { JornadaCaja } from '@/lib/db/models';
 import { listarPaginado } from '@/lib/db/listarPaginado';
-import { verificarAuthPersonal } from '@/lib/auth/personalAuth';
+import { verificarAuthPersonal, exigirRol } from '@/lib/auth/personalAuth';
 import { respuestaErrorDb } from '@/lib/db/errores';
 
 export async function GET(request) {
+  const payload = await verificarAuthPersonal(request);
+  const prohibido = exigirRol(payload, ['ADMIN', 'RECEPCION']);
+  if (prohibido) return prohibido;
+
   const { searchParams } = new URL(request.url);
   const resultado = await listarPaginado(JornadaCaja, {
     page: searchParams.get('page'),
@@ -16,6 +20,9 @@ export async function GET(request) {
 
 export async function POST(request) {
   const payload = await verificarAuthPersonal(request);
+  const prohibido = exigirRol(payload, ['ADMIN', 'RECEPCION']);
+  if (prohibido) return prohibido;
+
   const body = await request.json();
   const { saldo_inicial_efectivo, observaciones } = body;
 
