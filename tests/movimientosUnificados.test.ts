@@ -1,11 +1,12 @@
 import { describe, it, expect } from 'vitest';
 import { listarMovimientosUnificados } from '@/lib/db/movimientosUnificados';
-import { MovimientoCaja } from '@/lib/db/models';
+import { MovimientoCaja, Venta } from '@/lib/db/models';
 import { tokenPara } from './helpers/auth';
 import { abrirJornadaDePrueba } from './helpers/jornada';
 import { POST as movimientosPOST } from '@/app/api/movimientos-caja/route';
 import { PATCH as anularPATCH } from '@/app/api/movimientos-caja/[id]/anular/route';
 import { PATCH as cerrarPATCH } from '@/app/api/jornadas-caja/[id]/cerrar/route';
+import { GET as movimientosUnifGET } from '@/app/api/jornadas-caja/[id]/movimientos/route';
 
 const ID_ADMIN = 2;
 
@@ -86,5 +87,75 @@ describe('listarMovimientosUnificados', () => {
     } finally {
       await cerrarJornada(id_jornada, token);
     }
+  });
+
+  it('todos: true ignora el límite de 100 por página (lo usan los reportes)', async () => {
+    const token = await tokenPara(['ADMIN'], ID_ADMIN);
+    const { id_jornada } = await abrirJornadaDePrueba(token, 0);
+    try {
+      await registrarMovimiento(token, 'INGRESO', 1);
+      await registrarMovimiento(token, 'INGRESO', 2);
+      await registrarMovimiento(token, 'INGRESO', 3);
+
+      // Con un limit chico y todos:true, el límite se ignora por completo.
+      const resultado = await listarMovimientosUnificados(id_jornada, { limit: 1, todos: true });
+      expect(resultado.data).toHaveLength(3);
+      expect(resultado.total).toBe(3);
+    } finally {
+      await cerrarJornada(id_jornada, token);
+    }
+  });
+
+  it('une correctamente una fila de VENTA (no solo movimientos_caja)', async () => {
+    const token = await tokenPara(['ADMIN'], ID_ADMIN);
+    const { id_jornada } = await abrirJornadaDePrueba(token, 0);
+    try {
+      // La fila de venta no necesita detalle_ventas para este chequeo: el
+      // UNION ALL lee directo de `ventas`, el detalle es aparte.
+      const venta = await Venta.create({
+        id_jornada,
+        id_cliente: null,
+        canal_cobro: 'QR',
+        total: 99.5,
+        id_personal: ID_ADMIN,
+        anulado: false,
+      });
+
+      const resultado = await listarMovimientosUnificados(id_jornada, {});
+      const idVenta = (venta as unknown as { id_venta: number }).id_venta;
+      const fila = resultado.data.find((f: { origen: string; id: number }) => f.origen === 'VENTA' && f.id === idVenta);
+
+      expect(fila).toBeDefined();
+      expect(fila?.tipo).toBe('INGRESO');
+      expect(fila?.categoria).toBe('VENTA_PRODUCTOS');
+      expect(fila?.canal_cobro).toBe('QR');
+      expect(Number(fila?.monto)).toBe(99.5);
+    } finally {
+      await cerrarJornada(id_jornada, token);
+    }
+  });
+});
+
+describe('GET /api/jornadas-caja/[id]/movimientos (route)', () => {
+  it('devuelve 404 si la jornada no existe', async () => {
+    const token = await tokenPara(['ADMIN'], ID_ADMIN);
+    const res = await movimientosUnifGET(
+      new Request('http://localhost/api/jornadas-caja/999999/movimientos', {
+        headers: { authorization: `Bearer ${token}` },
+      }),
+      { params: Promise.resolve({ id: '999999' }) }
+    );
+    expect(res.status).toBe(404);
+  });
+
+  it('devuelve 400 si el id no es numérico', async () => {
+    const token = await tokenPara(['ADMIN'], ID_ADMIN);
+    const res = await movimientosUnifGET(
+      new Request('http://localhost/api/jornadas-caja/no-es-un-id/movimientos', {
+        headers: { authorization: `Bearer ${token}` },
+      }),
+      { params: Promise.resolve({ id: 'no-es-un-id' }) }
+    );
+    expect(res.status).toBe(400);
   });
 });

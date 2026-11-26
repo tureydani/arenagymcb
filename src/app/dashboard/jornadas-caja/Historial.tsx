@@ -7,6 +7,7 @@ import Pagination from '@/components/ui/Pagination';
 import Button from '@/components/ui/Button';
 import Modal from '@/components/ui/Modal';
 import FormField, { inputClass } from '@/components/ui/FormField';
+import { useToast } from '@/components/ui/Toast';
 import PanelCierre from './PanelCierre';
 import { descargarArchivo } from './descargas';
 
@@ -23,6 +24,7 @@ type OpcionPersonal = { id: number; nombre: string };
 const LIMIT = 20;
 
 export default function Historial() {
+  const { mostrar } = useToast();
   const [jornadas, setJornadas] = useState<Jornada[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
@@ -37,15 +39,18 @@ export default function Historial() {
   const [verPanel, setVerPanel] = useState<Jornada | null>(null);
 
   useEffect(() => {
-    api.get('/personal', { params: { limit: 100 } }).then(({ data }) =>
-      setPersonal(
-        data.data.map((p: { id_personal: number; nombre: string; apellido: string }) => ({
-          id: p.id_personal,
-          nombre: `${p.nombre} ${p.apellido}`,
-        }))
+    api
+      .get('/personal', { params: { limit: 100 } })
+      .then(({ data }) =>
+        setPersonal(
+          data.data.map((p: { id_personal: number; nombre: string; apellido: string }) => ({
+            id: p.id_personal,
+            nombre: `${p.nombre} ${p.apellido}`,
+          }))
+        )
       )
-    );
-  }, []);
+      .catch((err) => mostrar(mensajeError(err), 'error'));
+  }, [mostrar]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -65,8 +70,9 @@ export default function Historial() {
         setJornadas(data.data);
         setTotal(data.total);
       })
+      .catch((err) => mostrar(mensajeError(err), 'error'))
       .finally(() => setCargando(false));
-  }, [page, desde, hasta, responsable, estado]);
+  }, [page, desde, hasta, responsable, estado, mostrar]);
 
   function exportar() {
     const params = new URLSearchParams();
@@ -74,7 +80,9 @@ export default function Historial() {
     if (hasta) params.set('hasta', hasta);
     if (responsable) params.set('responsable', responsable);
     if (estado) params.set('estado', estado);
-    descargarArchivo(`/api/jornadas-caja/export.csv?${params.toString()}`, 'historial-cajas.csv');
+    descargarArchivo(`/api/jornadas-caja/export.csv?${params.toString()}`, 'historial-cajas.csv').catch((err) =>
+      mostrar(mensajeError(err), 'error')
+    );
   }
 
   const columnas: Columna<Jornada>[] = [
@@ -166,4 +174,10 @@ export default function Historial() {
       )}
     </div>
   );
+}
+
+function mensajeError(err: unknown): string {
+  return (err as { response?: { data?: { error?: string } }; message?: string })?.response?.data?.error
+    ?? (err as Error)?.message
+    ?? 'Ocurrió un error';
 }

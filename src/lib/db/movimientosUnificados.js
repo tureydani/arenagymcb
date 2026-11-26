@@ -32,8 +32,15 @@ const BASE_UNION = `
  * sin anulados, paginada y filtrable por tipo/canal. Se construye con un
  * UNION ALL en SQL crudo (no 3 findAll + merge en JS) para que la
  * paginación y el orden salgan correctos y rápidos.
+ *
+ * `todos: true` omite el LIMIT/OFFSET por completo — lo usan los reportes
+ * (PDF/CSV), que necesitan el detalle completo de la jornada para que sus
+ * filas sumen exactamente el total del resumen. El límite de 100 por
+ * página es correcto para la pantalla paginada, pero recortaría en
+ * silencio el detalle de un reporte formal en una jornada con mucho
+ * movimiento.
  */
-export async function listarMovimientosUnificados(idJornada, { page, limit, tipo, canal } = {}) {
+export async function listarMovimientosUnificados(idJornada, { page, limit, tipo, canal, todos } = {}) {
   const pagina = Math.max(1, Number(page) || 1);
   const tamano = Math.min(100, Math.max(1, Number(limit) || 20));
 
@@ -41,12 +48,13 @@ export async function listarMovimientosUnificados(idJornada, { page, limit, tipo
     idJornada,
     tipo: tipo || null,
     canal: canal || null,
-    limit: tamano,
-    offset: (pagina - 1) * tamano,
+    limit: todos ? null : tamano,
+    offset: todos ? null : (pagina - 1) * tamano,
   };
 
+  const limitSql = todos ? '' : 'LIMIT :limit OFFSET :offset';
   const filas = await sequelize.query(
-    `${BASE_UNION} ORDER BY b.fecha_hora DESC, b.origen, b.id DESC LIMIT :limit OFFSET :offset`,
+    `${BASE_UNION} ORDER BY b.fecha_hora DESC, b.origen, b.id DESC ${limitSql}`,
     { replacements, type: QueryTypes.SELECT }
   );
 
@@ -70,6 +78,6 @@ export async function listarMovimientosUnificados(idJornada, { page, limit, tipo
     })),
     total: Number(total),
     page: pagina,
-    limit: tamano,
+    limit: todos ? Number(total) : tamano,
   };
 }

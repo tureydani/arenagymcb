@@ -5,11 +5,19 @@ import { listarPaginado } from '@/lib/db/listarPaginado';
 import { verificarAuthPersonal, exigirRol } from '@/lib/auth/personalAuth';
 import { respuestaErrorDb } from '@/lib/db/errores';
 
+const FECHA_VALIDA = /^\d{4}-\d{2}-\d{2}$/;
+// America/La_Paz no tiene horario de verano: UTC-4 todo el año.
+const OFFSET_LA_PAZ = '-04:00';
+
 /**
  * Filtros del historial, compartidos sin cambios entre este GET y
  * `export.csv` (Tarea 10), para que ambos interpreten desde/hasta/
  * responsable/estado exactamente igual. `hasta` incluye todo ese día
- * (fecha_apertura es timestamptz, no una fecha pura).
+ * (fecha_apertura es timestamptz, no una fecha pura) **en hora Bolivia**,
+ * no en la zona del servidor (Vercel corre en UTC). `desde`/`hasta`
+ * inválidos o `responsable` no numérico no deben llegar a Postgres como
+ * un valor roto (eso da 500) — un filtro que no se puede interpretar
+ * simplemente no matchea nada, devuelve `{ data: [] }` en vez de romper.
  */
 export function construirFiltrosHistorial(searchParams) {
   const where = {};
@@ -19,12 +27,25 @@ export function construirFiltrosHistorial(searchParams) {
   const hasta = searchParams.get('hasta');
 
   if (estado) where.estado = estado;
-  if (responsable) where.id_personal_apertura = responsable;
+
+  if (responsable) {
+    // Un id no numérico nunca puede coincidir con una PK real — se usa un
+    // id imposible (-1) en vez de dejar pasar el string roto a Postgres.
+    where.id_personal_apertura = /^\d+$/.test(responsable) ? Number(responsable) : -1;
+  }
 
   if (desde || hasta) {
-    where.fecha_apertura = {};
-    if (desde) where.fecha_apertura[Op.gte] = new Date(`${desde}T00:00:00`);
-    if (hasta) where.fecha_apertura[Op.lte] = new Date(`${hasta}T23:59:59.999`);
+    const desdeValida = !desde || FECHA_VALIDA.test(desde);
+    const hastaValida = !hasta || FECHA_VALIDA.test(hasta);
+    if (!desdeValida || !hastaValida) {
+      // Mismo truco: una fecha que no se puede interpretar no filtra nada
+      // en vez de romper con un 500 de Postgres (Invalid Date).
+      where.id_jornada = -1;
+    } else {
+      where.fecha_apertura = {};
+      if (desde) where.fecha_apertura[Op.gte] = new Date(`${desde}T00:00:00.000${OFFSET_LA_PAZ}`);
+      if (hasta) where.fecha_apertura[Op.lte] = new Date(`${hasta}T23:59:59.999${OFFSET_LA_PAZ}`);
+    }
   }
 
   return where;

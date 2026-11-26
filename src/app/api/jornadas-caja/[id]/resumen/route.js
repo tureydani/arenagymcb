@@ -8,7 +8,11 @@ export async function GET(request, { params }) {
   if (prohibido) return prohibido;
 
   const { id } = await params;
-  const resumen = await obtenerResumenJornada(Number(id));
+  const idJornada = Number(id);
+  if (!Number.isInteger(idJornada)) {
+    return NextResponse.json({ error: 'Id de jornada inválido' }, { status: 400 });
+  }
+  const resumen = await obtenerResumenJornada(idJornada);
   if (!resumen) {
     return NextResponse.json({ error: 'No encontrado' }, { status: 404 });
   }

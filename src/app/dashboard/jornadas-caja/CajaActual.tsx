@@ -300,13 +300,13 @@ export default function CajaActual() {
           </Button>
           <Button
             variante="secondary"
-            onClick={() => descargarArchivo(`/api/jornadas-caja/${jornada.id_jornada}/reporte.pdf`, `jornada-${jornada.id_jornada}.pdf`)}
+            onClick={() => descargarArchivo(`/api/jornadas-caja/${jornada.id_jornada}/reporte.pdf`, `jornada-${jornada.id_jornada}.pdf`).catch((err) => mostrar((err as Error).message, 'error'))}
           >
             Descargar PDF
           </Button>
           <Button
             variante="secondary"
-            onClick={() => descargarArchivo(`/api/jornadas-caja/${jornada.id_jornada}/reporte.csv`, `jornada-${jornada.id_jornada}.csv`)}
+            onClick={() => descargarArchivo(`/api/jornadas-caja/${jornada.id_jornada}/reporte.csv`, `jornada-${jornada.id_jornada}.csv`).catch((err) => mostrar((err as Error).message, 'error'))}
           >
             Descargar CSV
           </Button>
@@ -320,6 +320,7 @@ export default function CajaActual() {
           <Tarjeta titulo="Ingresos efectivo" valor={r.ingresos_efectivo} />
           <Tarjeta titulo="Ingresos QR" valor={r.ingresos_qr} />
           <Tarjeta titulo="Ingresos tarjeta/transf." valor={(Number(r.ingresos_tarjeta) + Number(r.ingresos_transferencia)).toFixed(2)} />
+          <Tarjeta titulo="Otros ingresos efectivo" valor={r.otros_ingresos_efectivo} />
           <Tarjeta titulo="Egresos" valor={r.egresos_efectivo} />
           <Tarjeta titulo="Efectivo esperado" valor={r.efectivo_esperado} destacado />
         </div>

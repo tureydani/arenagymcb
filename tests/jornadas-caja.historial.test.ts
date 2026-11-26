@@ -59,7 +59,10 @@ describe('GET /api/jornadas-caja (historial filters)', () => {
     expect(idsOtro).not.toContain(j1.id_jornada);
     expect(idsOtro).not.toContain(j2.id_jornada);
 
-    const hoy = new Date().toISOString().slice(0, 10);
+    // "hoy" en hora Bolivia, no en UTC -- cerca de la medianoche UTC
+    // ambas fechas difieren (La Paz es UTC-4) y el test se pondría flaky
+    // con el corte ingenuo que usaba antes.
+    const hoy = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/La_Paz' }).format(new Date());
     const porFecha = await (
       await jornadasGET(
         reqGet(`http://localhost/api/jornadas-caja?desde=${hoy}&hasta=${hoy}&limit=100`, token)
@@ -77,6 +80,22 @@ describe('GET /api/jornadas-caja (historial filters)', () => {
     expect(porFechaPasada.status).toBe(200);
     const bodyPasado = await porFechaPasada.json();
     expect(bodyPasado.data).toEqual([]);
+  });
+
+  it('un desde/responsable con formato inválido devuelve 200 con data vacía, no un 500', async () => {
+    const token = await tokenPara(['ADMIN'], ID_ADMIN);
+
+    const porFechaInvalida = await jornadasGET(
+      reqGet('http://localhost/api/jornadas-caja?desde=no-es-una-fecha&limit=100', token)
+    );
+    expect(porFechaInvalida.status).toBe(200);
+    expect((await porFechaInvalida.json()).data).toEqual([]);
+
+    const porResponsableInvalido = await jornadasGET(
+      reqGet('http://localhost/api/jornadas-caja?responsable=no-es-un-id&limit=100', token)
+    );
+    expect(porResponsableInvalido.status).toBe(200);
+    expect((await porResponsableInvalido.json()).data).toEqual([]);
   });
 
   it('a row for an ABIERTA jornada reports diferencia_cero as null', async () => {

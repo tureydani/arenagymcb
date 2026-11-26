@@ -1,13 +1,26 @@
 import PDFDocument from 'pdfkit';
+import { fechaHoraBolivia, horaBolivia } from '../fechaBolivia';
 
 const MARGEN = 50;
+
+const COLUMNAS = [
+  { etiqueta: 'Hora', x: MARGEN, ancho: 90 },
+  { etiqueta: 'Tipo', x: MARGEN + 90, ancho: 60 },
+  { etiqueta: 'Concepto', x: MARGEN + 150, ancho: 170 },
+  { etiqueta: 'Canal', x: MARGEN + 320, ancho: 70 },
+  { etiqueta: 'Monto', x: MARGEN + 390, ancho: 120, align: 'right' },
+];
 
 function fmtBs(valor) {
   return `Bs ${Number(valor).toFixed(2)}`;
 }
 
 function fmtFecha(fecha) {
-  return fecha ? new Date(fecha).toLocaleString('es-BO') : '—';
+  return fecha ? fechaHoraBolivia(fecha) : '—';
+}
+
+function fmtHora(fecha) {
+  return fecha ? horaBolivia(fecha) : '—';
 }
 
 function nuevaPaginaSiHaceFalta(doc, alturaFila) {
@@ -21,13 +34,32 @@ function nuevaPaginaSiHaceFalta(doc, alturaFila) {
 
 function dibujarEncabezadoTabla(doc) {
   doc.font('Helvetica-Bold').fontSize(9);
-  doc.text('Hora', MARGEN, doc.y, { continued: true, width: 90 });
-  doc.text('Tipo', MARGEN + 90, doc.y, { continued: true, width: 70 });
-  doc.text('Concepto', MARGEN + 160, doc.y, { continued: true, width: 180 });
-  doc.text('Canal', MARGEN + 340, doc.y, { continued: true, width: 80 });
-  doc.text('Monto', MARGEN + 420, doc.y, { width: 90, align: 'right' });
-  doc.moveDown(0.3);
+  const y = doc.y;
+  for (const col of COLUMNAS) {
+    doc.text(col.etiqueta, col.x, y, { width: col.ancho, align: col.align, lineBreak: false });
+  }
+  doc.y = y + 14;
   doc.font('Helvetica').fontSize(9);
+}
+
+/**
+ * Dibuja una fila de la tabla sin `continued` (que en pdfkit reutiliza el
+ * ancho/posición del primer fragmento para los siguientes, descoordinando
+ * las columnas) -- cada celda es su propio `.text()` con su x/ancho fijo y
+ * `lineBreak: false`, y la altura real de la fila (por si "concepto" se
+ * envuelve) se mide con `heightOfString` antes de avanzar `doc.y`.
+ */
+function dibujarFila(doc, valores) {
+  const y = doc.y;
+  const alturaConcepto = doc.heightOfString(valores[2], { width: COLUMNAS[2].ancho });
+  const alturaFila = Math.max(12, alturaConcepto);
+
+  valores.forEach((valor, i) => {
+    const col = COLUMNAS[i];
+    doc.text(valor, col.x, y, { width: col.ancho, align: col.align, lineBreak: i === 2 });
+  });
+
+  doc.y = y + alturaFila + 4;
 }
 
 /**
@@ -35,7 +67,14 @@ function dibujarEncabezadoTabla(doc) {
  * manual (pdfkit permite controlar exactamente dónde corta la tabla de
  * movimientos, a diferencia de un motor de layout automático).
  */
-export function generarReportePdfJornada({ jornada, resumen, movimientos, exportadoPor }) {
+export function generarReportePdfJornada({
+  jornada,
+  resumen,
+  movimientos,
+  exportadoPor,
+  responsableApertura = null,
+  responsableCierre = null,
+}) {
   return new Promise((resolve, reject) => {
     const doc = new PDFDocument({ size: 'A4', margin: MARGEN, bufferPages: true });
     const chunks = [];
@@ -55,8 +94,8 @@ export function generarReportePdfJornada({ jornada, resumen, movimientos, export
     // 2. Datos
     doc.font('Helvetica-Bold').fontSize(11).text('Datos de la jornada');
     doc.font('Helvetica').fontSize(10);
-    doc.text(`Apertura: ${fmtFecha(jornada.fecha_apertura)}`);
-    doc.text(`Cierre: ${fmtFecha(jornada.fecha_cierre)}`);
+    doc.text(`Apertura: ${fmtFecha(jornada.fecha_apertura)} — ${responsableApertura || '—'}`);
+    doc.text(`Cierre: ${fmtFecha(jornada.fecha_cierre)} — ${jornada.fecha_cierre ? responsableCierre || '—' : '—'}`);
     doc.text(`Estado: ${jornada.estado}`);
     doc.moveDown();
 
@@ -97,12 +136,7 @@ export function generarReportePdfJornada({ jornada, resumen, movimientos, export
       if (nuevaPaginaSiHaceFalta(doc, 16)) {
         dibujarEncabezadoTabla(doc);
       }
-      const y = doc.y;
-      doc.text(fmtFecha(mov.fecha_hora), MARGEN, y, { continued: true, width: 90 });
-      doc.text(mov.tipo, MARGEN + 90, y, { continued: true, width: 70 });
-      doc.text(mov.concepto, MARGEN + 160, y, { continued: true, width: 180 });
-      doc.text(mov.canal_cobro || '—', MARGEN + 340, y, { continued: true, width: 80 });
-      doc.text(fmtBs(mov.monto), MARGEN + 420, y, { width: 90, align: 'right' });
+      dibujarFila(doc, [fmtHora(mov.fecha_hora), mov.tipo, mov.concepto, mov.canal_cobro || '—', fmtBs(mov.monto)]);
     }
     doc.moveDown();
 
@@ -121,29 +155,39 @@ export function generarReportePdfJornada({ jornada, resumen, movimientos, export
       doc.moveDown();
     }
 
-    // 6. Pie de página + firmas (solo última página)
+    // 6. Pie de página + firmas (solo última página). Se escribe fuera del
+    // área de contenido (debajo de margins.bottom) -- si se dejara el
+    // margen tal cual, pdfkit detecta que se pasó de `maxY` y agrega una
+    // página nueva en blanco para seguir escribiendo ahí. Se anula el
+    // margen inferior solo para este bloque y se restaura después.
     const paginas = doc.bufferedPageRange();
     const generadoEl = fmtFecha(hoy);
     for (let i = 0; i < paginas.count; i++) {
       doc.switchToPage(paginas.start + i);
-      const yPie = doc.page.height - doc.page.margins.bottom + 10;
+      const margenInferiorOriginal = doc.page.margins.bottom;
+      doc.page.margins.bottom = 0;
+
+      const yPie = doc.page.height - margenInferiorOriginal + 10;
       doc
         .fontSize(8)
         .fillColor('#666')
         .text(`Generado el ${generadoEl} por ${exportadoPor} — página ${i + 1} de ${paginas.count}`, MARGEN, yPie, {
           width: doc.page.width - MARGEN * 2,
           align: 'center',
+          lineBreak: false,
         })
         .fillColor('black');
 
       if (i === paginas.count - 1) {
         const yFirmas = yPie - 40;
         doc.fontSize(9);
-        doc.text('_______________________', MARGEN, yFirmas);
-        doc.text('Recepción', MARGEN, yFirmas + 12);
-        doc.text('_______________________', doc.page.width - MARGEN - 200, yFirmas);
-        doc.text('Administración', doc.page.width - MARGEN - 200, yFirmas + 12);
+        doc.text('_______________________', MARGEN, yFirmas, { lineBreak: false });
+        doc.text('Recepción', MARGEN, yFirmas + 12, { lineBreak: false });
+        doc.text('_______________________', doc.page.width - MARGEN - 200, yFirmas, { lineBreak: false });
+        doc.text('Administración', doc.page.width - MARGEN - 200, yFirmas + 12, { lineBreak: false });
       }
+
+      doc.page.margins.bottom = margenInferiorOriginal;
     }
 
     doc.end();
