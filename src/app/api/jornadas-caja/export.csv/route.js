@@ -30,8 +30,8 @@ export async function GET(request) {
 
   const filas = jornadas.map((j) => [
     j.id_jornada,
-    j.fecha_apertura,
-    j.fecha_cierre,
+    j.fecha_apertura.toISOString(),
+    j.fecha_cierre ? j.fecha_cierre.toISOString() : '',
     `${j.personalApertura.nombre} ${j.personalApertura.apellido}`,
     j.personalCierre ? `${j.personalCierre.nombre} ${j.personalCierre.apellido}` : '',
     j.estado,

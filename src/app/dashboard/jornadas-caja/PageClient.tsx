@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import CajaActual from './CajaActual';
+import Historial from './Historial';
 
 export default function JornadasCajaPage() {
   const [tab, setTab] = useState<'actual' | 'historial'>('actual');
@@ -33,11 +34,7 @@ export default function JornadasCajaPage() {
       </div>
 
       <div className="mt-4">
-        {tab === 'actual' ? (
-          <CajaActual />
-        ) : (
-          <p className="text-sm text-[var(--text-secondary)]">Historial (próximamente).</p>
-        )}
+        {tab === 'actual' ? <CajaActual /> : <Historial />}
       </div>
     </div>
   );

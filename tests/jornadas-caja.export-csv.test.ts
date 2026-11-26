@@ -41,6 +41,11 @@ describe('GET /api/jornadas-caja/export.csv', () => {
     );
     const fila = lineas.find((l) => l.startsWith(`${id_jornada};`));
     expect(fila).toBeDefined();
+    // fecha_apertura/fecha_cierre deben salir como ISO, no como el
+    // Date#toString() verboso de JS ("Thu Nov 26 2026 ... (hora de Bolivia)").
+    const [, fechaApertura, fechaCierre] = fila!.split(';');
+    expect(fechaApertura).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+    expect(fechaCierre).toMatch(/^\d{4}-\d{2}-\d{2}T/);
     expect(fila).toContain(';CERRADA;');
 
     const resOtro = await exportCsvGET(

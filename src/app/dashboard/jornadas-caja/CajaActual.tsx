@@ -13,6 +13,9 @@ import RowActionButton from '@/components/ui/RowActionButton';
 import { IconBan } from '@/components/ui/icons';
 import { CATEGORIAS_CAJA } from '@/lib/categoriasCaja';
 import { CANALES_COBRO } from '@/lib/canalesCobro';
+import Tarjeta from './Tarjeta';
+import { descargarArchivo } from './descargas';
+import PanelCierre from './PanelCierre';
 
 type Resumen = {
   saldo_inicial_efectivo: string;
@@ -75,6 +78,7 @@ export default function CajaActual() {
   const [modalCerrar, setModalCerrar] = useState(false);
   const [efectivoContado, setEfectivoContado] = useState('');
   const [anulando, setAnulando] = useState<FilaMovimiento | null>(null);
+  const [jornadaCerradaId, setJornadaCerradaId] = useState<number | null>(null);
 
   useEffect(() => {
     const guardado = sessionStorage.getItem('personal');
@@ -194,7 +198,7 @@ export default function CajaActual() {
       mostrar('Jornada cerrada');
       setModalCerrar(false);
       setEfectivoContado('');
-      await cargarJornada();
+      setJornadaCerradaId(jornada.id_jornada);
     } catch (err) {
       mostrar(mensajeError(err), 'error');
     }
@@ -219,6 +223,30 @@ export default function CajaActual() {
     { key: 'monto', header: 'Monto (Bs)', align: 'right', render: (m) => Number(m.monto).toFixed(2) },
     { key: 'responsable', header: 'Responsable', render: (m) => m.responsable },
   ];
+
+  if (jornadaCerradaId !== null) {
+    return (
+      <div>
+        <p className="text-sm text-[var(--text-secondary)]">
+          Jornada #{jornadaCerradaId} cerrada. Esto es lo que quedó registrado:
+        </p>
+        <div className="mt-4">
+          <PanelCierre idJornada={jornadaCerradaId} />
+        </div>
+        <div className="mt-4">
+          <Button
+            variante="secondary"
+            onClick={() => {
+              setJornadaCerradaId(null);
+              cargarJornada();
+            }}
+          >
+            Volver
+          </Button>
+        </div>
+      </div>
+    );
+  }
 
   if (cargandoJornada) {
     return <p className="text-sm text-[var(--text-secondary)]">Cargando…</p>;
@@ -415,33 +443,6 @@ export default function CajaActual() {
       )}
     </div>
   );
-}
-
-function Tarjeta({ titulo, valor, destacado }: { titulo: string; valor: string; destacado?: boolean }) {
-  return (
-    <div
-      className={`rounded-lg border px-4 py-3 ${
-        destacado
-          ? 'border-[var(--accent)] bg-[var(--accent-bg)]'
-          : 'border-[var(--surface-border)] bg-[var(--surface)]'
-      }`}
-    >
-      <p className="text-xs text-[var(--text-secondary)]">{titulo}</p>
-      <p className="font-display text-lg font-semibold">Bs {Number(valor).toFixed(2)}</p>
-    </div>
-  );
-}
-
-async function descargarArchivo(url: string, nombreArchivo: string) {
-  const token = sessionStorage.getItem('personalToken');
-  const res = await fetch(url, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
-  const blob = await res.blob();
-  const objectUrl = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = objectUrl;
-  a.download = nombreArchivo;
-  a.click();
-  URL.revokeObjectURL(objectUrl);
 }
 
 function mensajeError(err: unknown): string {
