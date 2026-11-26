@@ -1,12 +1,17 @@
 import { GET as abiertaGET } from '@/app/api/jornadas-caja/abierta/route';
 import { POST as jornadasPOST } from '@/app/api/jornadas-caja/route';
 
-// Llama al handler de la ruta "abierta" directamente (sin HTTP). Ese handler no
-// lee la autenticación: devuelve null si no hay jornada abierta. El token se
-// recibe igual para mantener la misma firma en todos los helpers.
+// Llama al handler de la ruta "abierta" directamente (sin HTTP), pasándole un
+// Request real con el token. Hoy el handler no lo usa, pero la Task 2 le agrega
+// verificarAuthPersonal(request), que necesita el request para existir.
+// El cast permite pasar el argumento aunque la versión actual del GET no lo declare.
+const llamarAbierta = abiertaGET as unknown as (request: Request) => Promise<Response>;
+
 async function leerJornadaAbierta(token: string): Promise<unknown> {
-  void token;
-  const res = await abiertaGET();
+  const req = new Request('http://localhost/api/jornadas-caja/abierta', {
+    headers: { authorization: `Bearer ${token}` },
+  });
+  const res = await llamarAbierta(req);
   return res.json();
 }
 
