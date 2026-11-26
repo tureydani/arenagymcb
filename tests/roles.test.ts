@@ -8,6 +8,11 @@ import { proxy } from '@/proxy';
 import { tokenPara } from './helpers/auth';
 import { abrirJornadaDePrueba } from './helpers/jornada';
 
+// id_personal_apertura/id_personal_cierre son FK reales a `personal` — un
+// id inventado (el default 1 de tokenPara) rompe el INSERT en cuanto el
+// test realmente abre una jornada. recepcion1 (seed) es un id estable.
+const ID_RECEPCION = 3;
+
 // Los handlers GET no declaran el parámetro `request` hoy; la Task 2 se lo
 // agrega (necesita leer el header de autorización), así que estos casts
 // permiten llamarlos con un Request real aunque el tipo actual no lo liste.
@@ -44,7 +49,7 @@ describe('role guard: GET /api/jornadas-caja (historial)', () => {
   });
 
   it('allows RECEPCION', async () => {
-    const token = await tokenPara(['RECEPCION']);
+    const token = await tokenPara(['RECEPCION'], ID_RECEPCION);
     const res = await llamarJornadasGET(reqGet('http://localhost/api/jornadas-caja', token));
     expect(res.status).toBe(200);
   });
@@ -63,7 +68,7 @@ describe('role guard: POST /api/jornadas-caja (abrir)', () => {
   });
 
   it('allows RECEPCION', async () => {
-    const tokenRecepcion = await tokenPara(['RECEPCION']);
+    const tokenRecepcion = await tokenPara(['RECEPCION'], ID_RECEPCION);
     const { id_jornada } = await abrirJornadaDePrueba(tokenRecepcion, 100);
     try {
       expect(id_jornada).toBeDefined();
@@ -81,7 +86,7 @@ describe('role guard: GET /api/jornadas-caja/abierta', () => {
   });
 
   it('allows RECEPCION', async () => {
-    const token = await tokenPara(['RECEPCION']);
+    const token = await tokenPara(['RECEPCION'], ID_RECEPCION);
     const res = await llamarAbiertaGET(reqGet('http://localhost/api/jornadas-caja/abierta', token));
     expect(res.status).toBe(200);
   });
@@ -102,7 +107,7 @@ describe('role guard: PATCH /api/jornadas-caja/[id]/cerrar', () => {
   });
 
   it('allows RECEPCION', async () => {
-    const tokenRecepcion = await tokenPara(['RECEPCION']);
+    const tokenRecepcion = await tokenPara(['RECEPCION'], ID_RECEPCION);
     const { id_jornada } = await abrirJornadaDePrueba(tokenRecepcion, 100);
 
     const res = await cerrarPATCH(
@@ -123,7 +128,7 @@ describe('role guard: GET /api/movimientos-caja', () => {
   });
 
   it('allows RECEPCION', async () => {
-    const token = await tokenPara(['RECEPCION']);
+    const token = await tokenPara(['RECEPCION'], ID_RECEPCION);
     const res = await llamarMovimientosGET(reqGet('http://localhost/api/movimientos-caja', token));
     expect(res.status).toBe(200);
   });
@@ -146,7 +151,7 @@ describe('role guard: POST /api/movimientos-caja', () => {
   });
 
   it('allows RECEPCION', async () => {
-    const tokenRecepcion = await tokenPara(['RECEPCION']);
+    const tokenRecepcion = await tokenPara(['RECEPCION'], ID_RECEPCION);
     const { id_jornada } = await abrirJornadaDePrueba(tokenRecepcion, 100);
 
     try {
