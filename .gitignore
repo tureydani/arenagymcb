@@ -36,6 +36,10 @@ yarn-error.log*
 # vercel
 .vercel
 
+# claude code worktrees / superpowers scratch workspace
+/.claude/worktrees/
+/.superpowers/
+
 # typescript
 *.tsbuildinfo
 next-env.d.ts
