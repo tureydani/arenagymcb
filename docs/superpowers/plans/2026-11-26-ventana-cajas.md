@@ -434,7 +434,7 @@ git commit -m "feat: unify pagos+ventas+movimientos_caja into one paginated time
 - Test: `tests/jornadas-caja.historial.test.ts`
 
 **Interfaces:**
-- Produces: `GET /api/jornadas-caja` now accepts `desde`, `hasta` (both `YYYY-MM-DD`, filtering `fecha_apertura`), `responsable` (`id_personal_apertura`), `estado`; each row in `data` gains `diferencia_cero: boolean | null` (`null` while `estado === 'ABIERTA'`).
+- Produces: `GET /api/jornadas-caja` now accepts `desde`, `hasta` (both `YYYY-MM-DD`, filtering `fecha_apertura`), `responsable` (`id_personal_apertura`), `estado`; each row in `data` gains `diferencia_cero: boolean | null` (`null` while `estado === 'ABIERTA'`). The filter-building itself is a **named, exported** function in this same file — `export function construirFiltrosHistorial(searchParams: URLSearchParams): WhereOptions` — called by this `GET` handler and, unchanged, by Task 10's `export.csv` route, so the two endpoints can never drift on what `desde`/`hasta`/`responsable`/`estado` mean.
 
 - [ ] **Step 1: Write the failing test**
 
@@ -447,7 +447,7 @@ Expected: FAIL (filters ignored, no `diferencia_cero` field).
 
 - [ ] **Step 3: Implement the filters**
 
-Build `where` for `listarPaginado`'s `where` option: `estado` direct match; `id_personal_apertura` from `responsable`; `fecha_apertura` with `Op.gte`/`Op.lte` from `desde`/`hasta` (parse as dates; an invalid/reversed range simply yields no matches via the normal `Op.gte`/`Op.lte` comparison, no special-casing needed). After `listarPaginado` returns, map each row to add `diferencia_cero: row.estado === 'CERRADA' ? Number(row.diferencia) === 0 : null`.
+Write and export `construirFiltrosHistorial(searchParams)`: `estado` direct match; `id_personal_apertura` from `responsable`; `fecha_apertura` with `Op.gte`/`Op.lte` from `desde`/`hasta` (parse as dates; an invalid/reversed range simply yields no matches via the normal `Op.gte`/`Op.lte` comparison, no special-casing needed). Pass its result as `listarPaginado`'s `where` option. After `listarPaginado` returns, map each row to add `diferencia_cero: row.estado === 'CERRADA' ? Number(row.diferencia) === 0 : null`.
 
 - [ ] **Step 4: Run it to verify it passes**
 
@@ -678,29 +678,35 @@ git commit -m "feat: split Caja into tabs, unify pagos/ventas/movimientos in Caj
 **Files:**
 - Create: `src/app/dashboard/jornadas-caja/Historial.tsx`
 - Create: `src/app/dashboard/jornadas-caja/PanelCierre.tsx`
-- Modify: `src/app/dashboard/jornadas-caja/CajaActual.tsx` (show `PanelCierre` immediately after a successful cierre, before returning to the "no jornada abierta" state)
+- Create: `src/app/dashboard/jornadas-caja/Tarjeta.tsx` (hoisted out of `CajaActual.tsx` — `PanelCierre` needs the same card component)
+- Create: `src/app/dashboard/jornadas-caja/descargas.ts` (hoisted out of `CajaActual.tsx` — `Historial` needs the same download helper for its "Exportar historial CSV" button)
+- Modify: `src/app/dashboard/jornadas-caja/CajaActual.tsx` (remove its now-local `Tarjeta` and `descargarArchivo`, import both from the two files above instead; show `PanelCierre` immediately after a successful cierre, before returning to the "no jornada abierta" state)
 
 **Interfaces:**
-- Consumes: `GET /api/jornadas-caja` with filters (Task 7), `GET .../resumen` (Task 5), `GET .../reporte.pdf`/`.csv` (Tasks 8–9), `GET .../export.csv` (Task 10).
-- Produces: `PanelCierre({ idJornada }: { idJornada: number })` — fetches and renders the resumen (cards + the anulaciones-posteriores note when present) plus "Descargar PDF"/"Descargar CSV" buttons; used both by `Historial` (on row click, in a `Modal`) and by `CajaActual` (inline, right after closing).
+- Consumes: `GET /api/jornadas-caja` with filters (Task 7), `GET .../resumen` (Task 5), `GET .../reporte.pdf`/`.csv` (Tasks 8–9), `GET .../export.csv` (Task 10); `Tarjeta` and `descargarArchivo` as this task leaves them in `CajaActual.tsx` after Task 12 (both defined inline there, not yet exported).
+- Produces: `Tarjeta.tsx` exports `Tarjeta({ titulo, valor, destacado? }: { titulo: string; valor: string; destacado?: boolean })` (same signature `CajaActual.tsx` already uses). `descargas.ts` exports `descargarArchivo(url: string, nombreArchivo: string): Promise<void>` (same signature Task 12 defined). `PanelCierre({ idJornada }: { idJornada: number })` — fetches and renders the resumen (cards + the anulaciones-posteriores note when present) plus "Descargar PDF"/"Descargar CSV" buttons; used both by `Historial` (on row click, in a `Modal`) and by `CajaActual` (inline, right after closing).
 
-- [ ] **Step 1: Write `PanelCierre.tsx`**
+- [ ] **Step 1: Hoist `Tarjeta` and `descargarArchivo` out of `CajaActual.tsx`**
 
-Same card layout as `CajaActual`'s existing `Tarjeta` grid (reuse that component — export it from `CajaActual.tsx` or hoist it to a small shared file if both need it; hoisting to `src/app/dashboard/jornadas-caja/Tarjeta.tsx` is the cleaner call since two files now use it). Diferencia card colored green when `0`, ámbar/rojo otherwise (reuse the color logic already in the design doc's approved rules). When `resumen.anulaciones_posteriores?.cantidad > 0`, an amber note block: `"N anulación(es) posteriores al cierre, por Bs X"`.
+Move `Tarjeta` (unchanged) into `Tarjeta.tsx` and `descargarArchivo` (unchanged) into `descargas.ts`; update `CajaActual.tsx` to import both instead of defining them. This is a pure extraction — no behavior change, so it needs no new test, but re-run `CajaActual`'s existing manual verification (Task 12 Step 4) once to confirm nothing broke.
 
-- [ ] **Step 2: Write `Historial.tsx`**
+- [ ] **Step 2: Write `PanelCierre.tsx`**
 
-Filters row: `desde`/`hasta` date inputs, `responsable` `<select>` (fetch `/personal?limit=100`, same pattern as other pages' client/producto pickers), `estado` `<select>`. `DataTable` of jornadas with a `diferencia_cero` badge column (hidden/'—' for `ABIERTA` rows). Row click opens `PanelCierre` for that jornada in a `Modal`. "Exportar historial CSV" button hits `GET /api/jornadas-caja/export.csv` with the current filters, downloaded the same way as `CajaActual`'s PDF/CSV buttons (reuse the `descargarArchivo` helper — hoist it next to `Tarjeta` if both files need it).
+Same card layout as `CajaActual`'s `Tarjeta` grid (now imported from `Tarjeta.tsx`). Diferencia card colored green when `0`, ámbar/rojo otherwise (reuse the color logic already in the design doc's approved rules). When `resumen.anulaciones_posteriores?.cantidad > 0`, an amber note block: `"N anulación(es) posteriores al cierre, por Bs X"`.
 
-- [ ] **Step 3: Wire `CajaActual`'s post-cierre view**
+- [ ] **Step 3: Write `Historial.tsx`**
+
+Filters row: `desde`/`hasta` date inputs, `responsable` `<select>` (fetch `/personal?limit=100`, same pattern as other pages' client/producto pickers), `estado` `<select>`. `DataTable` of jornadas with a `diferencia_cero` badge column (hidden/'—' for `ABIERTA` rows). Row click opens `PanelCierre` for that jornada in a `Modal`. "Exportar historial CSV" button hits `GET /api/jornadas-caja/export.csv` with the current filters, downloaded via `descargarArchivo` (imported from `descargas.ts`).
+
+- [ ] **Step 4: Wire `CajaActual`'s post-cierre view**
 
 After a successful `cerrar` call, instead of immediately falling back to the "no jornada abierta" empty state, show `<PanelCierre idJornada={jornada.id_jornada} />` with a "Volver" button that then clears to the empty state — this is the "inmediatamente después del cierre" delivery the design doc calls for.
 
-- [ ] **Step 4: Manual verification**
+- [ ] **Step 5: Manual verification**
 
 Close a jornada with a non-zero diferencia: confirm the post-cierre panel shows it in amber/red, the PDF downloads and opens with the same number bolded, the CSV's last rows match. From Historial, filter by date range and by responsable, open an old jornada's panel, confirm its numbers match what was true when it closed even after anulling something in it from a separate ADMIN session.
 
-- [ ] **Step 5: Commit**
+- [ ] **Step 6: Commit**
 
 ```bash
 git add src/app/dashboard/jornadas-caja
