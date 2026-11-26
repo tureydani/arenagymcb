@@ -46,8 +46,8 @@ describe('listarMovimientosUnificados', () => {
 
       const todos = await listarMovimientosUnificados(id_jornada, {});
       expect(todos.total).toBe(2);
-      expect(todos.data.every((f) => f.origen === 'MOVIMIENTO')).toBe(true);
-      expect(todos.data.every((f) => f.anulable === true)).toBe(true);
+      expect(todos.data.every((f: { origen: string }) => f.origen === 'MOVIMIENTO')).toBe(true);
+      expect(todos.data.every((f: { anulable: boolean }) => f.anulable === true)).toBe(true);
 
       const soloEgresos = await listarMovimientosUnificados(id_jornada, { tipo: 'EGRESO' });
       expect(soloEgresos.total).toBe(1);
@@ -80,7 +80,7 @@ describe('listarMovimientosUnificados', () => {
       const primera = await listarMovimientosUnificados(id_jornada, { page: 1, limit: 2 });
       const segunda = await listarMovimientosUnificados(id_jornada, { page: 1, limit: 2 });
 
-      expect(primera.data.map((f) => f.id)).toEqual(segunda.data.map((f) => f.id));
+      expect(primera.data.map((f: { id: number }) => f.id)).toEqual(segunda.data.map((f: { id: number }) => f.id));
       expect(primera.data).toHaveLength(2);
       expect(primera.total).toBe(3);
     } finally {

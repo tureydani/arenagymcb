@@ -20,7 +20,8 @@ let idRecepcion: number;
 beforeAll(async () => {
   // roles es un array de texto; filtramos en JS para no depender de un
   // operador de array específico del dialecto en este chequeo de arranque.
-  const personas = await Personal.unscoped().findAll({ where: { activo: true } });
+  const filas = await Personal.unscoped().findAll({ where: { activo: true } });
+  const personas = filas as unknown as { id_personal: number; roles: string[] }[];
   const filaAdmin = personas.find((p) => p.roles.includes('ADMIN'));
   const filaRecepcion = personas.find((p) => p.roles.includes('RECEPCION'));
 
