@@ -1,11 +1,15 @@
 import { NextResponse } from 'next/server';
 import { JornadaCaja, MovimientoCaja } from '@/lib/db/models';
 import { listarPaginado } from '@/lib/db/listarPaginado';
-import { verificarAuthPersonal } from '@/lib/auth/personalAuth';
+import { verificarAuthPersonal, exigirRol } from '@/lib/auth/personalAuth';
 import { respuestaErrorDb } from '@/lib/db/errores';
 import { CATEGORIAS_CAJA } from '@/lib/categoriasCaja';
 
 export async function GET(request) {
+  const payload = await verificarAuthPersonal(request);
+  const prohibido = exigirRol(payload, ['ADMIN', 'RECEPCION']);
+  if (prohibido) return prohibido;
+
   const { searchParams } = new URL(request.url);
   const idJornada = searchParams.get('id_jornada');
 
@@ -22,6 +26,9 @@ export async function GET(request) {
 
 export async function POST(request) {
   const payload = await verificarAuthPersonal(request);
+  const prohibido = exigirRol(payload, ['ADMIN', 'RECEPCION']);
+  if (prohibido) return prohibido;
+
   const body = await request.json();
   const { tipo, categoria, monto, concepto } = body;
 

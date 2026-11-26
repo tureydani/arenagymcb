@@ -34,6 +34,11 @@ if (!JornadaCaja.associations.movimientos) {
   MovimientoCaja.belongsTo(JornadaCaja, { foreignKey: 'id_jornada', as: 'jornada' });
 }
 
+if (!JornadaCaja.associations.personalApertura) {
+  JornadaCaja.belongsTo(Personal, { foreignKey: 'id_personal_apertura', as: 'personalApertura' });
+  JornadaCaja.belongsTo(Personal, { foreignKey: 'id_personal_cierre', as: 'personalCierre' });
+}
+
 if (!Pago.associations.registro) {
   Pago.belongsTo(RegistroMembresia, { foreignKey: 'id_registro', as: 'registro' });
   Pago.belongsTo(JornadaCaja, { foreignKey: 'id_jornada', as: 'jornada' });

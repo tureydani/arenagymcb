@@ -68,7 +68,9 @@ export default function DashboardShell({ children }: { children: React.ReactNode
           </div>
 
           <nav className="flex-1 px-3 py-4">
-            {SECCIONES.map((s) => {
+            {SECCIONES.filter(
+              (s) => s.href !== '/dashboard/jornadas-caja' || personal.roles.some((r) => ['ADMIN', 'RECEPCION'].includes(r))
+            ).map((s) => {
               const activo = pathname === s.href;
               return (
                 <Link
