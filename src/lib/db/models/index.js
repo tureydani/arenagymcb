@@ -20,6 +20,7 @@ import Rutina from './rutina';
 import RutinaEjercicio from './rutinaEjercicio';
 import RegistroCumplimiento from './registroCumplimiento';
 import Notificacion from './notificacion';
+import PropuestaRutina from './propuestaRutina';
 
 // Con Turbopack, este módulo puede re-ejecutarse en caliente sin que las
 // clases de Sequelize (mutables a nivel de módulo) se reinicien, así que
@@ -85,6 +86,13 @@ if (!Notificacion.associations.cliente) {
   Notificacion.belongsTo(Cliente, { foreignKey: 'id_cliente', as: 'cliente' });
 }
 
+if (!PropuestaRutina.associations.cliente) {
+  PropuestaRutina.belongsTo(Cliente, { foreignKey: 'id_cliente', as: 'cliente' });
+  PropuestaRutina.belongsTo(Evaluacion, { foreignKey: 'id_evaluacion', as: 'evaluacion' });
+  PropuestaRutina.belongsTo(Personal, { foreignKey: 'id_solicitante', as: 'solicitante' });
+  PropuestaRutina.belongsTo(Personal, { foreignKey: 'id_revisor', as: 'revisor' });
+}
+
 export {
   Personal,
   Cliente,
@@ -106,4 +114,5 @@ export {
   RutinaEjercicio,
   RegistroCumplimiento,
   Notificacion,
+  PropuestaRutina,
 };
