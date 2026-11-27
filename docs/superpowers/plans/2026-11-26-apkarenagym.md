@@ -45,7 +45,7 @@
 **Interfaces:**
 - Produces: `clientes.codigo_activacion VARCHAR(10)`, `clientes.codigo_activacion_expira TIMESTAMPTZ`, `clientes.intentos_fallidos SMALLINT NOT NULL DEFAULT 0`, `clientes.bloqueado_hasta TIMESTAMPTZ` — these four columns, available to every later task via the `Cliente` Sequelize model.
 
-- [ ] **Step 1: Write the migration SQL**
+- [x] **Step 1: Write the migration SQL**
 ```sql
 ALTER TABLE clientes
   ADD COLUMN codigo_activacion VARCHAR(10),
@@ -55,16 +55,16 @@ ALTER TABLE clientes
 ```
 Append the same four lines to the `CREATE TABLE clientes (...)` block in `arena_gym_schema.sql` (after `registrado_por`, before the closing `CONSTRAINT`s) so the schema file matches the live DB.
 
-- [ ] **Step 2: Run the migration against the dev DB**
+- [x] **Step 2: Run the migration against the dev DB**
 
 Run: `node --env-file=.env.local -e "require('pg'); const {Client}=require('pg'); (async()=>{const c=new Client({connectionString:process.env.DB_URL}); await c.connect(); await c.query(require('fs').readFileSync('scripts/migrations/2026-11-26-clientes-seguridad-cliente.sql','utf8')); await c.end();})()"` (adjust to however `scripts/seed.mjs` connects — reuse that connection pattern instead of inventing a new one).
 Expected: no error; `\d clientes` in `psql` shows the 4 new columns.
 
-- [ ] **Step 3: Add the 4 fields to the `Cliente` model**
+- [x] **Step 3: Add the 4 fields to the `Cliente` model**
 
 In `src/lib/db/models/cliente.js`, add to the `Cliente.init` field map: `codigo_activacion: DataTypes.STRING(10)`, `codigo_activacion_expira: DataTypes.DATE`, `intentos_fallidos: DataTypes.SMALLINT`, `bloqueado_hasta: DataTypes.DATE`. Add all four to the existing `defaultScope.attributes.exclude` array alongside `password_hash`/`fcm_token` — they must never appear in any JSON response.
 
-- [ ] **Step 4: Write the test**
+- [x] **Step 4: Write the test**
 ```ts
 import { describe, it, expect } from 'vitest';
 import { Cliente } from '@/lib/db/models';
@@ -83,12 +83,12 @@ describe('Cliente model: security columns', () => {
 });
 ```
 
-- [ ] **Step 5: Run test to verify it passes**
+- [x] **Step 5: Run test to verify it passes**
 
 Run: `npm test -- clientes-columnas`
 Expected: PASS
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 ```bash
 git add scripts/migrations/2026-11-26-clientes-seguridad-cliente.sql src/lib/db/models/cliente.js arena_gym_schema.sql tests/migrations/clientes-columnas.test.ts
 git commit -m "feat: add activation-code and login-throttle columns to clientes"
@@ -104,7 +104,7 @@ git commit -m "feat: add activation-code and login-throttle columns to clientes"
 - Consumes: none (new module), but copies the exact pattern of `src/lib/auth/personalAuth.js:1-33` (`jose` `SignJWT`/`jwtVerify`, Edge-safe).
 - Produces: `firmarTokenCliente(cliente: {id_cliente, nombre, apellido, telefono}): Promise<string>`, `verificarAuthCliente(request: Request): Promise<{id_cliente, nombre, apellido, telefono, rol: 'CLIENTE'} | null>` — every later cliente-route task calls these two.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 ```ts
 import { describe, it, expect } from 'vitest';
 import { firmarTokenCliente, verificarAuthCliente } from '@/lib/auth/clienteAuth';
@@ -128,25 +128,25 @@ describe('clienteAuth', () => {
 });
 ```
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `npm test -- clienteAuth`
 Expected: FAIL (module not found)
 
-- [ ] **Step 3: Implement `clienteAuth.js`**
+- [x] **Step 3: Implement `clienteAuth.js`**
 
 Copy `personalAuth.js`'s structure exactly: `secret()` reads `process.env.CLIENTE_JWT_SECRET`; `firmarTokenCliente` signs `{ id_cliente, nombre, apellido, telefono, rol: 'CLIENTE' }` with `12h` expiry (same as personal — spec doesn't call for a different session length); `verificarAuthCliente` returns `payload` on success, `null` on any failure, same try/catch shape as `verificarAuthPersonal`. No `exigirRol` equivalent needed (single implicit role).
 
-- [ ] **Step 4: Add `CLIENTE_JWT_SECRET` to `.env.local` (dev) and note it in the PR for production env vars**
+- [x] **Step 4: Add `CLIENTE_JWT_SECRET` to `.env.local` (dev) and note it in the PR for production env vars**
 
 Document in the task's commit message that `CLIENTE_JWT_SECRET` and `QR_ASISTENCIA_SECRET` (needed by Task 7) must be set in Vercel before this ships.
 
-- [ ] **Step 5: Run test to verify it passes**
+- [x] **Step 5: Run test to verify it passes**
 
 Run: `npm test -- clienteAuth`
 Expected: PASS
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 ```bash
 git add src/lib/auth/clienteAuth.js tests/helpers/clienteAuth.test.ts
 git commit -m "feat: add clienteAuth, mirroring personalAuth with its own JWT secret"
@@ -162,7 +162,7 @@ git commit -m "feat: add clienteAuth, mirroring personalAuth with its own JWT se
 - Consumes: `verificarAuthCliente` from Task 2.
 - Produces: requests to `/api/cliente/*` (except login/activar-cuenta) are 401'd by the proxy itself when no valid cliente token is present, before reaching the route handler — every later `/api/cliente/*` route task relies on this already having run.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 ```ts
 import { describe, it, expect } from 'vitest';
 import { NextRequest } from 'next/server';
@@ -205,26 +205,26 @@ describe('proxy: /api/cliente/*', () => {
 });
 ```
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `npm test -- proxy.cliente`
 Expected: FAIL (`/api/cliente/login` currently 401s, `/api/cliente/perfil` with a cliente token currently 401s because `verificarAuthPersonal` doesn't recognize it)
 
-- [ ] **Step 3: Implement the branch in `proxy.ts`**
+- [x] **Step 3: Implement the branch in `proxy.ts`**
 
 Add `/api/cliente/login` and `/api/cliente/activar-cuenta` to `RUTAS_PUBLICAS` (line 5). Replace the single `verificarAuthPersonal` call (lines 25-28) with a branch: if `pathname.startsWith('/api/cliente/')`, call `verificarAuthCliente`; else call `verificarAuthPersonal` as today. Same 401 response shape either way.
 
-- [ ] **Step 4: Run test to verify it passes**
+- [x] **Step 4: Run test to verify it passes**
 
 Run: `npm test -- proxy.cliente`
 Expected: PASS
 
-- [ ] **Step 5: Run the full existing suite to confirm no regression on staff routes**
+- [x] **Step 5: Run the full existing suite to confirm no regression on staff routes**
 
 Run: `npm test`
 Expected: all previously-passing tests still pass.
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 ```bash
 git add src/proxy.ts tests/proxy.cliente.test.ts
 git commit -m "feat: route /api/cliente/* through verificarAuthCliente in proxy.ts"
@@ -242,7 +242,7 @@ git commit -m "feat: route /api/cliente/* through verificarAuthCliente in proxy.
 - Consumes: `firmarTokenCliente`, `verificarAuthCliente` (Task 2); `Cliente` model with Task 1's 4 columns.
 - Produces: a valid cliente JWT (string) returned from `/api/cliente/login`, consumed by every later `/api/cliente/*` task's tests as the `Authorization` header.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 ```ts
 import { describe, it, expect, beforeAll } from 'vitest';
 import bcrypt from 'bcryptjs';
@@ -312,29 +312,29 @@ describe('POST /api/cliente/login', () => {
 });
 ```
 
-- [ ] **Step 2: Run tests to verify they fail**
+- [x] **Step 2: Run tests to verify they fail**
 
 Run: `npm test -- cliente.activar-login`
 Expected: FAIL (routes don't exist)
 
-- [ ] **Step 3: Implement `POST /api/clientes` code generation**
+- [x] **Step 3: Implement `POST /api/clientes` code generation**
 
 In the existing client-creation handler (`src/app/api/clientes/route.js`, `POST`), after building the `Cliente.create(...)` payload, add `codigo_activacion` (6 random digits, `Math.floor(100000 + Math.random() * 900000).toString()`) and `codigo_activacion_expira` (`new Date(Date.now() + 15 * 60_000)`) only when `password_hash` isn't set (new, unactivated client). Return the code in the create response (staff-only, already behind `verificarAuthPersonal`) so the dashboard can show it per spec §14.
 
-- [ ] **Step 4: Implement `POST /api/cliente/activar-cuenta`**
+- [x] **Step 4: Implement `POST /api/cliente/activar-cuenta`**
 
 `async function POST(request)`: read `{telefono, codigo, password}`; `Cliente.unscoped().findOne({ where: { telefono } })`; if not found, or `password_hash` already set, or `codigo_activacion !== codigo`, or `codigo_activacion_expira < now`, return the **same** `422 { error: 'Código inválido o vencido' }` in every case (no branching message). On success: `bcrypt.hash(password, 10)`, set `password_hash`, clear `codigo_activacion`/`codigo_activacion_expira`, save, return `200 { message: 'Cuenta activada correctamente.' }`.
 
-- [ ] **Step 5: Implement `POST /api/cliente/login`**
+- [x] **Step 5: Implement `POST /api/cliente/login`**
 
 `async function POST(request)`: read `{telefono, password}`; `Cliente.unscoped().findOne({ where: { telefono, activo: true } })`. If `bloqueado_hasta` is in the future, return `423 { error: 'Cuenta bloqueada temporalmente. Intenta de nuevo en N minutos.' }` (compute `N` from `bloqueado_hasta - now`). Else `bcrypt.compare`; on failure, `intentos_fallidos += 1`, and if it reaches 5, set `bloqueado_hasta = now + 15min` and reset `intentos_fallidos = 0`; return `401 { error: 'Teléfono o contraseña incorrectos' }`. On success: reset `intentos_fallidos = 0`, set `ultimo_acceso = now`, `firmarTokenCliente(cliente)`, return `200 { token, cliente: { id_cliente, nombre, apellido, telefono, email, foto_perfil_url } }` (explicit field list, never spread the whole model).
 
-- [ ] **Step 6: Run tests to verify they pass**
+- [x] **Step 6: Run tests to verify they pass**
 
 Run: `npm test -- cliente.activar-login`
 Expected: PASS
 
-- [ ] **Step 7: Commit**
+- [x] **Step 7: Commit**
 ```bash
 git add src/app/api/cliente/activar-cuenta/route.js src/app/api/cliente/login/route.js src/app/api/clientes/route.js tests/cliente.activar-login.test.ts
 git commit -m "feat: add client activation code generation and /api/cliente/login + /api/cliente/activar-cuenta"
@@ -353,17 +353,17 @@ git commit -m "feat: add client activation code generation and /api/cliente/logi
 - Consumes: `verificarAuthCliente` (Task 2), a logged-in cliente's token (Task 4's login test pattern).
 - Produces: `{ vigente, version_aceptada, aceptado_at, revocado_at, version_actual, texto }` shape consumed by Task 6's `/perfil` and by the Flutter consent screen.
 
-- [ ] **Step 1: Write the failing tests** — cover: GET before accepting (`vigente: false`), POST with correct `version` sets `vigente: true`, POST with wrong `version` → 422, POST `/revocar` sets `vigente: false` but keeps `aceptado_at` from before (RNF per spec §7.2).
+- [x] **Step 1: Write the failing tests** — cover: GET before accepting (`vigente: false`), POST with correct `version` sets `vigente: true`, POST with wrong `version` → 422, POST `/revocar` sets `vigente: false` but keeps `aceptado_at` from before (RNF per spec §7.2).
 
-- [ ] **Step 2: Run to verify fail.**
+- [x] **Step 2: Run to verify fail.**
 
-- [ ] **Step 3: Define `VERSION_ACTUAL_CONSENTIMIENTO = '1.0'` and `TEXTO_CONSENTIMIENTO` as constants** in a new `src/lib/consentimiento.js` (shared between this route and Task 6's `/perfil`).
+- [x] **Step 3: Define `VERSION_ACTUAL_CONSENTIMIENTO = '1.0'` and `TEXTO_CONSENTIMIENTO` as constants** in a new `src/lib/consentimiento.js` (shared between this route and Task 6's `/perfil`).
 
-- [ ] **Step 4: Implement the three handlers** using `verificarAuthCliente`, `payload.id_cliente`, reading/writing `consentimiento_at`/`consentimiento_version`/`consentimiento_revocado_at` on the `Cliente` row exactly as the staff-side `PATCH /api/clientes/[id]/consentimiento` already does (reuse that update logic by extracting it into a shared helper if it's a small function, otherwise duplicate the 3-line update — don't import a staff-only route module into a cliente one).
+- [x] **Step 4: Implement the three handlers** using `verificarAuthCliente`, `payload.id_cliente`, reading/writing `consentimiento_at`/`consentimiento_version`/`consentimiento_revocado_at` on the `Cliente` row exactly as the staff-side `PATCH /api/clientes/[id]/consentimiento` already does (reuse that update logic by extracting it into a shared helper if it's a small function, otherwise duplicate the 3-line update — don't import a staff-only route module into a cliente one).
 
-- [ ] **Step 5: Run to verify pass.**
+- [x] **Step 5: Run to verify pass.**
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 ```bash
 git add src/app/api/cliente/consentimiento src/lib/consentimiento.js tests/cliente.consentimiento.test.ts
 git commit -m "feat: add client consent accept/revoke endpoints"
@@ -381,17 +381,17 @@ git commit -m "feat: add client consent accept/revoke endpoints"
 - Consumes: `v_membresias_vigentes` (raw SQL via `sequelize.query` or a read-only model — check if one already exists for staff use before creating a new one), Task 5's consent constants/shape.
 - Produces: the `{cliente, membresia_activa, consentimiento}` shape from spec §7.3, consumed by the Flutter "Inicio" screen (Task 18).
 
-- [ ] **Step 1: Write failing tests** — GET returns own cliente + null membresía when none vigente + membresía when one exists; PATCH only updates `telefono`/`email`/`foto_perfil_url` and silently ignores any other field sent (e.g. a `activo: false` in the body must NOT change `activo`).
+- [x] **Step 1: Write failing tests** — GET returns own cliente + null membresía when none vigente + membresía when one exists; PATCH only updates `telefono`/`email`/`foto_perfil_url` and silently ignores any other field sent (e.g. a `activo: false` in the body must NOT change `activo`).
 
-- [ ] **Step 2: Run to verify fail.**
+- [x] **Step 2: Run to verify fail.**
 
-- [ ] **Step 3: Implement GET** — `verificarAuthCliente`, fetch `Cliente.findByPk(payload.id_cliente)`, query `v_membresias_vigentes` by `id_cliente` (check if a Sequelize model `vMembresiasVigentes.js` already exists per `ESTRUCTURA.md`'s mention of view models — reuse it if so, else `sequelize.query('SELECT * FROM v_membresias_vigentes WHERE id_cliente = :id', { replacements: { id: payload.id_cliente }, type: QueryTypes.SELECT })`), build the response.
+- [x] **Step 3: Implement GET** — `verificarAuthCliente`, fetch `Cliente.findByPk(payload.id_cliente)`, query `v_membresias_vigentes` by `id_cliente` (check if a Sequelize model `vMembresiasVigentes.js` already exists per `ESTRUCTURA.md`'s mention of view models — reuse it if so, else `sequelize.query('SELECT * FROM v_membresias_vigentes WHERE id_cliente = :id', { replacements: { id: payload.id_cliente }, type: QueryTypes.SELECT })`), build the response.
 
-- [ ] **Step 4: Implement PATCH** — destructure only `{telefono, email, foto_perfil_url}` from the body before calling `.update()`, so no other field can be set regardless of what's sent.
+- [x] **Step 4: Implement PATCH** — destructure only `{telefono, email, foto_perfil_url}` from the body before calling `.update()`, so no other field can be set regardless of what's sent.
 
-- [ ] **Step 5: Run to verify pass.**
+- [x] **Step 5: Run to verify pass.**
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 ```bash
 git add src/app/api/cliente/perfil/route.js tests/cliente.perfil.test.ts
 git commit -m "feat: add GET/PATCH /api/cliente/perfil"
@@ -410,19 +410,19 @@ git commit -m "feat: add GET/PATCH /api/cliente/perfil"
 - Consumes: `verificarAuthCliente`; a shared `crearAsistencia({id_cliente, metodo, id_personal}): Promise<Asistencia>` exported from `src/app/api/asistencias/route.js` (or moved to `src/lib/db/crearAsistencia.js` if the existing file's POST can't cleanly export it — prefer extracting to a lib file to avoid importing a route module).
 - Produces: `crearAsistencia` is the function Task-level tests for both the manual and QR paths call; a QR JWT (`QR_ASISTENCIA_SECRET`, 120s) that only this phase's two routes sign/verify.
 
-- [ ] **Step 1: Write failing tests** for: `GET /api/cliente/asistencias?mes=` shape (totalMes/totalHistorico/racha/ultimaVisita/diasDelMes, computed in `America/La_Paz`); `GET /api/cliente/asistencia-qr` returns a token + `expiraEnSegundos: 120`; `POST /api/asistencias/qr` with a valid token creates a row (201), with an expired token returns 410, with a token for a client with no vigente membership returns 422 (same message the manual endpoint already gives), called twice same day returns 409.
+- [x] **Step 1: Write failing tests** for: `GET /api/cliente/asistencias?mes=` shape (totalMes/totalHistorico/racha/ultimaVisita/diasDelMes, computed in `America/La_Paz`); `GET /api/cliente/asistencia-qr` returns a token + `expiraEnSegundos: 120`; `POST /api/asistencias/qr` with a valid token creates a row (201), with an expired token returns 410, with a token for a client with no vigente membership returns 422 (same message the manual endpoint already gives), called twice same day returns 409.
 
-- [ ] **Step 2: Run to verify fail.**
+- [x] **Step 2: Run to verify fail.**
 
-- [ ] **Step 3: Extract `crearAsistencia`** from the current `POST` handler in `src/app/api/asistencias/route.js` into an exported async function taking `{id_cliente, metodo, id_personal}`, keeping every existing check (membership via `v_membresias_vigentes`, `limite_asistencias`, relies on `uq_asistencia_dia` for the once-a-day rule) — the existing manual `POST` becomes a thin wrapper that reads the body and calls this function.
+- [x] **Step 3: Extract `crearAsistencia`** from the current `POST` handler in `src/app/api/asistencias/route.js` into an exported async function taking `{id_cliente, metodo, id_personal}`, keeping every existing check (membership via `v_membresias_vigentes`, `limite_asistencias`, relies on `uq_asistencia_dia` for the once-a-day rule) — the existing manual `POST` becomes a thin wrapper that reads the body and calls this function.
 
-- [ ] **Step 4: Implement the three new routes** using `crearAsistencia` from Step 3; the QR endpoints sign/verify with a dedicated `QR_ASISTENCIA_SECRET` (plain `jose` `SignJWT`/`jwtVerify`, not through `clienteAuth.js`, since this token is single-purpose and short-lived, not a session).
+- [x] **Step 4: Implement the three new routes** using `crearAsistencia` from Step 3; the QR endpoints sign/verify with a dedicated `QR_ASISTENCIA_SECRET` (plain `jose` `SignJWT`/`jwtVerify`, not through `clienteAuth.js`, since this token is single-purpose and short-lived, not a session).
 
-- [ ] **Step 5: Run existing `asistencias` tests + new tests to confirm no regression and all pass.**
+- [x] **Step 5: Run existing `asistencias` tests + new tests to confirm no regression and all pass.**
 
 Run: `npm test`
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 ```bash
 git add src/app/api/cliente/asistencias src/app/api/cliente/asistencia-qr src/app/api/asistencias tests/cliente.asistencias.test.ts tests/asistencias.qr.test.ts
 git commit -m "feat: add client attendance summary, QR generation, and staff QR-scan endpoint"
@@ -441,17 +441,17 @@ git commit -m "feat: add client attendance summary, QR generation, and staff QR-
 **Interfaces:**
 - Produces: `Notificacion` Sequelize model (`tableName: 'notificaciones'`), reusable later by the cron job that's out of scope here but will need it.
 
-- [ ] **Step 1: Write failing tests** for the 4 routes, including: PATCH/DELETE on a notification belonging to a *different* client's id returns 404 (Review Focus #3).
+- [x] **Step 1: Write failing tests** for the 4 routes, including: PATCH/DELETE on a notification belonging to a *different* client's id returns 404 (Review Focus #3).
 
-- [ ] **Step 2: Run to verify fail.**
+- [x] **Step 2: Run to verify fail.**
 
-- [ ] **Step 3: Define the model** mapping every column from `arena_gym_schema.sql`'s `notificaciones` table (§7.5 of the spec has the exact field list).
+- [x] **Step 3: Define the model** mapping every column from `arena_gym_schema.sql`'s `notificaciones` table (§7.5 of the spec has the exact field list).
 
-- [ ] **Step 4: Implement the 4 handlers**, each scoping every query by `WHERE id_cliente = payload.id_cliente`.
+- [x] **Step 4: Implement the 4 handlers**, each scoping every query by `WHERE id_cliente = payload.id_cliente`.
 
-- [ ] **Step 5: Run to verify pass.**
+- [x] **Step 5: Run to verify pass.**
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 ```bash
 git add src/lib/db/models/notificacion.js src/lib/db/models/index.js src/app/api/cliente/notificaciones tests/cliente.notificaciones.test.ts
 git commit -m "feat: add Notificacion model and /api/cliente/notificaciones routes"
@@ -469,21 +469,21 @@ git commit -m "feat: add Notificacion model and /api/cliente/notificaciones rout
 - Consumes: `Rutina`, `RutinaEjercicio`, `Maquina`, `RegistroCumplimiento` models (already exist per Task 13's grep findings — verify exact names in `src/lib/db/models/index.js` before writing imports).
 - Produces: the exact nested shape from spec §7.6 (`ejercicios[].maquina`, `.ultimo_cumplimiento`), consumed by Task 20's Flutter rutina screen.
 
-- [ ] **Step 1: Write failing tests**, including the Review Focus #3 case: `POST /api/cliente/registros-cumplimiento` with an `id_rutina_ejercicio` belonging to a rutina that is NOT the caller's own → 403 (per spec §7.6's example response), and one belonging to another client's active rutina → verify it's rejected the same way (don't let it 404 vs 403 inconsistently — pick 403 for both, since the id was supplied by the caller and the spec already names 403 for this).
+- [x] **Step 1: Write failing tests**, including the Review Focus #3 case: `POST /api/cliente/registros-cumplimiento` with an `id_rutina_ejercicio` belonging to a rutina that is NOT the caller's own → 403 (per spec §7.6's example response), and one belonging to another client's active rutina → verify it's rejected the same way (don't let it 404 vs 403 inconsistently — pick 403 for both, since the id was supplied by the caller and the spec already names 403 for this).
 
-- [ ] **Step 2: Run to verify fail.**
+- [x] **Step 2: Run to verify fail.**
 
-- [ ] **Step 3: Implement `GET /api/cliente/rutina-activa`** — `Rutina.findOne({ where: { id_cliente: payload.id_cliente, estado: 'ACTIVA' }, include: [{ model: RutinaEjercicio, as: '...', include: [{ model: Maquina, as: '...' }] }] })`; for each `rutina_ejercicio`, look up the most recent `registros_cumplimiento` row (one extra query or a correlated subquery — simplest: `RegistroCumplimiento.findOne({ where: { id_rutina_ejercicio }, order: [['fecha','DESC']] })` per exercise, acceptable at this data scale per RNF-01's ~5000-row ceiling). Return `null` body (200) if no `ACTIVA` rutina.
+- [x] **Step 3: Implement `GET /api/cliente/rutina-activa`** — `Rutina.findOne({ where: { id_cliente: payload.id_cliente, estado: 'ACTIVA' }, include: [{ model: RutinaEjercicio, as: '...', include: [{ model: Maquina, as: '...' }] }] })`; for each `rutina_ejercicio`, look up the most recent `registros_cumplimiento` row (one extra query or a correlated subquery — simplest: `RegistroCumplimiento.findOne({ where: { id_rutina_ejercicio }, order: [['fecha','DESC']] })` per exercise, acceptable at this data scale per RNF-01's ~5000-row ceiling). Return `null` body (200) if no `ACTIVA` rutina.
 
-- [ ] **Step 4: Implement `GET /api/cliente/rutinas`** — same include, `estado` not filtered (all of the client's own).
+- [x] **Step 4: Implement `GET /api/cliente/rutinas`** — same include, `estado` not filtered (all of the client's own).
 
-- [ ] **Step 5: Implement `POST /api/cliente/registros-cumplimiento`** — look up the `RutinaEjercicio` by id, join up to its `Rutina`, verify `rutina.id_cliente === payload.id_cliente` AND `rutina.estado === 'ACTIVA'`; if not, 403; else create the `RegistroCumplimiento` row with the fields from spec §7.6.
+- [x] **Step 5: Implement `POST /api/cliente/registros-cumplimiento`** — look up the `RutinaEjercicio` by id, join up to its `Rutina`, verify `rutina.id_cliente === payload.id_cliente` AND `rutina.estado === 'ACTIVA'`; if not, 403; else create the `RegistroCumplimiento` row with the fields from spec §7.6.
 
-- [ ] **Step 6: Implement `GET /api/cliente/registros-cumplimiento?id_rutina_ejercicio=`** with the same ownership check before returning rows.
+- [x] **Step 6: Implement `GET /api/cliente/registros-cumplimiento?id_rutina_ejercicio=`** with the same ownership check before returning rows.
 
-- [ ] **Step 7: Run to verify pass.**
+- [x] **Step 7: Run to verify pass.**
 
-- [ ] **Step 8: Commit**
+- [x] **Step 8: Commit**
 ```bash
 git add src/app/api/cliente/rutina-activa src/app/api/cliente/rutinas src/app/api/cliente/registros-cumplimiento tests/cliente.rutina-cumplimiento.test.ts
 git commit -m "feat: add client routine, history, and compliance endpoints"
@@ -499,15 +499,15 @@ git commit -m "feat: add client routine, history, and compliance endpoints"
 **Interfaces:**
 - Consumes: existing `Evaluacion`, `Meta` models (already exist, confirmed in `src/app/api/evaluaciones/route.js`/`metas/route.js`).
 
-- [ ] **Step 1: Write failing tests** — list is scoped to `id_cliente = payload.id_cliente`, `fecha DESC` for evaluaciones / `created_at DESC` for metas; confirm `restricciones` is present in the evaluaciones response (Review Focus: a cliente GET that silently strips a field the spec names would be a quiet regression — assert the key exists, not just that the call succeeds).
+- [x] **Step 1: Write failing tests** — list is scoped to `id_cliente = payload.id_cliente`, `fecha DESC` for evaluaciones / `created_at DESC` for metas; confirm `restricciones` is present in the evaluaciones response (Review Focus: a cliente GET that silently strips a field the spec names would be a quiet regression — assert the key exists, not just that the call succeeds).
 
-- [ ] **Step 2: Run to verify fail.**
+- [x] **Step 2: Run to verify fail.**
 
-- [ ] **Step 3: Implement both GETs**, plain `findAll({ where: { id_cliente: payload.id_cliente }, order: [[...]] })`, no pagination (spec §7 intro: these lists are small, "lo mío").
+- [x] **Step 3: Implement both GETs**, plain `findAll({ where: { id_cliente: payload.id_cliente }, order: [[...]] })`, no pagination (spec §7 intro: these lists are small, "lo mío").
 
-- [ ] **Step 4: Run to verify pass.**
+- [x] **Step 4: Run to verify pass.**
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 ```bash
 git add src/app/api/cliente/evaluaciones src/app/api/cliente/metas tests/cliente.evaluaciones-metas.test.ts
 git commit -m "feat: add read-only client evaluaciones and metas endpoints"
@@ -524,15 +524,15 @@ git commit -m "feat: add read-only client evaluaciones and metas endpoints"
 **Interfaces:**
 - Consumes: `verificarAuthPersonal` (already imported in this file for other handlers, if any — else add it to the GET).
 
-- [ ] **Step 1: Write failing test** — `GET /api/clientes` called with an `ENTRENADOR`-only token returns rows with only `id_cliente, nombre, apellido, foto_perfil_url, activo` plus a computed `consentimiento_vigente: boolean`, and asserts `telefono`, `email`, `fecha_nacimiento` are **absent** from each row; called with `ADMIN`/`RECEPCION` still returns the full existing shape (no regression for staff).
+- [x] **Step 1: Write failing test** — `GET /api/clientes` called with an `ENTRENADOR`-only token returns rows with only `id_cliente, nombre, apellido, foto_perfil_url, activo` plus a computed `consentimiento_vigente: boolean`, and asserts `telefono`, `email`, `fecha_nacimiento` are **absent** from each row; called with `ADMIN`/`RECEPCION` still returns the full existing shape (no regression for staff).
 
-- [ ] **Step 2: Run to verify fail.**
+- [x] **Step 2: Run to verify fail.**
 
-- [ ] **Step 3: Implement** — in the GET handler, call `verificarAuthPersonal(request)` to get `payload` (if not already done for this route), and when `payload.roles` contains `'ENTRENADOR'` and neither `'ADMIN'` nor `'RECEPCION'`, pass an `attributes` option to `listarPaginado`/the underlying query restricting columns to the minimal set, and map each row to add `consentimiento_vigente` instead of the raw `consentimiento_at`/`consentimiento_revocado_at` columns.
+- [x] **Step 3: Implement** — in the GET handler, call `verificarAuthPersonal(request)` to get `payload` (if not already done for this route), and when `payload.roles` contains `'ENTRENADOR'` and neither `'ADMIN'` nor `'RECEPCION'`, pass an `attributes` option to `listarPaginado`/the underlying query restricting columns to the minimal set, and map each row to add `consentimiento_vigente` instead of the raw `consentimiento_at`/`consentimiento_revocado_at` columns.
 
-- [ ] **Step 4: Run to verify pass.**
+- [x] **Step 4: Run to verify pass.**
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 ```bash
 git add src/app/api/clientes/route.js tests/clientes.entrenador-campos.test.ts
 git commit -m "feat: trim GET /api/clientes fields for ENTRENADOR-only callers"
@@ -547,15 +547,15 @@ git commit -m "feat: trim GET /api/clientes fields for ENTRENADOR-only callers"
 **Interfaces:**
 - Consumes: `Evaluacion`, `Meta`, `Rutina` models.
 
-- [ ] **Step 1: Write failing test** — returns `{ ultima_evaluacion, metas_activas: [], rutina_activa, consentimiento_vigente }` for a client with data; returns nulls/empty array for one with none; `exigirRol(['ADMIN','ENTRENADOR'])`.
+- [x] **Step 1: Write failing test** — returns `{ ultima_evaluacion, metas_activas: [], rutina_activa, consentimiento_vigente }` for a client with data; returns nulls/empty array for one with none; `exigirRol(['ADMIN','ENTRENADOR'])`.
 
-- [ ] **Step 2: Run to verify fail.**
+- [x] **Step 2: Run to verify fail.**
 
-- [ ] **Step 3: Implement** — 4 small queries (or `Promise.all`), no new model needed.
+- [x] **Step 3: Implement** — 4 small queries (or `Promise.all`), no new model needed.
 
-- [ ] **Step 4: Run to verify pass.**
+- [x] **Step 4: Run to verify pass.**
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 ```bash
 git add src/app/api/clientes/[id]/resumen tests/clientes.resumen.test.ts
 git commit -m "feat: add client summary endpoint for entrenador ficha screen"
@@ -571,17 +571,17 @@ git commit -m "feat: add client summary endpoint for entrenador ficha screen"
 - Consumes: `Notificacion` model (Task 8).
 - Produces: `POST /api/rutinas` now accepts `origen?: 'MANUAL'|'IA_REVISADA'` (default `'MANUAL'`) and `id_propuesta?: number`; the one caller this plan adds in Task 14 relies on this.
 
-- [ ] **Step 1: Write failing test** — client has an existing `ACTIVA` rutina; `POST /api/rutinas` with valid data for the same client succeeds (201), the OLD rutina's `estado` is now `'ARCHIVADA'` with `fecha_fin` set, the NEW one is `'ACTIVA'`, and a `notificaciones` row with `tipo: 'RUTINA_ASIGNADA'` exists for that client. Also: calling it twice in a row with the same `id_cliente`/`fecha` doesn't create two notifications with colliding `clave_dedup` (pick a dedup key scheme, e.g. `RUTINA-<id_rutina>`, and assert the second call either reuses or the unique constraint is handled gracefully — define this in the step, don't leave it open).
+- [x] **Step 1: Write failing test** — client has an existing `ACTIVA` rutina; `POST /api/rutinas` with valid data for the same client succeeds (201), the OLD rutina's `estado` is now `'ARCHIVADA'` with `fecha_fin` set, the NEW one is `'ACTIVA'`, and a `notificaciones` row with `tipo: 'RUTINA_ASIGNADA'` exists for that client. Also: calling it twice in a row with the same `id_cliente`/`fecha` doesn't create two notifications with colliding `clave_dedup` (pick a dedup key scheme, e.g. `RUTINA-<id_rutina>`, and assert the second call either reuses or the unique constraint is handled gracefully — define this in the step, don't leave it open).
 
-- [ ] **Step 2: Run to verify fail** (confirms the documented gap from the spec).
+- [x] **Step 2: Run to verify fail** (confirms the documented gap from the spec).
 
-- [ ] **Step 3: Implement** — inside the existing `sequelize.transaction()`, before creating the new `Rutina`, `await Rutina.update({ estado: 'ARCHIVADA', fecha_fin: hoy }, { where: { id_cliente, estado: 'ACTIVA' }, transaction: t })`; accept `origen`/`id_propuesta` from the body (default `'MANUAL'`, `null`); after `RutinaEjercicio.bulkCreate`, `await Notificacion.create({ id_cliente, tipo: 'RUTINA_ASIGNADA', titulo: '...', mensaje: '...', clave_dedup: \`RUTINA-ASIGNADA-${rutinaCreada.id_rutina}\` }, { transaction: t })`.
+- [x] **Step 3: Implement** — inside the existing `sequelize.transaction()`, before creating the new `Rutina`, `await Rutina.update({ estado: 'ARCHIVADA', fecha_fin: hoy }, { where: { id_cliente, estado: 'ACTIVA' }, transaction: t })`; accept `origen`/`id_propuesta` from the body (default `'MANUAL'`, `null`); after `RutinaEjercicio.bulkCreate`, `await Notificacion.create({ id_cliente, tipo: 'RUTINA_ASIGNADA', titulo: '...', mensaje: '...', clave_dedup: \`RUTINA-ASIGNADA-${rutinaCreada.id_rutina}\` }, { transaction: t })`.
 
-- [ ] **Step 4: Run to verify pass, and run the full suite for regressions on the existing manual-creation tests.**
+- [x] **Step 4: Run to verify pass, and run the full suite for regressions on the existing manual-creation tests.**
 
 Run: `npm test`
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 ```bash
 git add src/app/api/rutinas/route.js tests/rutinas.asignacion.test.ts
 git commit -m "fix: archive previous active rutina and notify client on new assignment (RN-12)"
@@ -602,29 +602,34 @@ git commit -m "fix: archive previous active rutina and notify client on new assi
 - Consumes: `Evaluacion` model, `Maquina` model, `Rutina`-creation path from Task 13 (the `revisar` handler on `ACEPTAR`/`MODIFICAR` calls the same creation logic — either by calling the exported function from Task 13's route, or duplicating the minimal transaction; prefer extracting Task 13's transaction body into an exported `asignarRutina({id_cliente, id_entrenador, nombre, objetivo, origen, id_propuesta, ejercicios}, t?)` helper both routes call, decided here since Task 13 doesn't yet know this caller exists).
 - Produces: `PropuestaRutina` model + the 4 endpoints.
 
-- [ ] **Step 1: Write failing tests**, including Review Focus #5: `POST /api/propuestas-rutina` for a client with no vigente consentimiento → the attempt to create the `propuestas_rutina` row hits `fn_exigir_consentimiento` → must surface as 422 with the trigger's message (not 500); mock/stub the Gemini call (don't hit the real API in tests — inject a fake `proponerRutina` via a test double or an env flag that makes `src/lib/gemini/proponerRutina.js` return a canned valid response when `NODE_ENV==='test'`, decide and document whichever one you pick here since no existing test in this repo calls an external API yet).
+- [x] **Step 1: Write failing tests**, including Review Focus #5: `POST /api/propuestas-rutina` for a client with no vigente consentimiento → the attempt to create the `propuestas_rutina` row hits `fn_exigir_consentimiento` → must surface as 422 with the trigger's message (not 500); mock/stub the Gemini call (don't hit the real API in tests — inject a fake `proponerRutina` via a test double or an env flag that makes `src/lib/gemini/proponerRutina.js` return a canned valid response when `NODE_ENV==='test'`, decide and document whichever one you pick here since no existing test in this repo calls an external API yet).
 
-- [ ] **Step 2: Run to verify fail.**
+- [x] **Step 2: Run to verify fail.**
 
-- [ ] **Step 3: Define `PropuestaRutina` model** from the exact `propuestas_rutina` columns in `arena_gym_schema.sql:317-336`.
+- [x] **Step 3: Define `PropuestaRutina` model** from the exact `propuestas_rutina` columns in `arena_gym_schema.sql:317-336`.
 
-- [ ] **Step 4: Implement `src/lib/gemini/proponerRutina.js`** — one function `proponerRutina(perfilAnonimizado, catalogoMaquinasOperativas): Promise<{valido: boolean, rutina?: {...}, error?: string}>`; builds the anonymized profile from the evaluación (no nombre/apellido/CI/telefono/email/id_cliente — the CHECK constraint enforces this at the DB level as a backstop), calls Gemini once, validates the JSON response against: known+operativa `id_maquina`s, series 1-10, repeticiones 1-100, días ≤ evaluación's `dias_disponibles`.
+- [x] **Step 4: Implement `src/lib/gemini/proponerRutina.js`** — one function `proponerRutina(perfilAnonimizado, catalogoMaquinasOperativas): Promise<{valido: boolean, rutina?: {...}, error?: string}>`; builds the anonymized profile from the evaluación (no nombre/apellido/CI/telefono/email/id_cliente — the CHECK constraint enforces this at the DB level as a backstop), calls Gemini once, validates the JSON response against: known+operativa `id_maquina`s, series 1-10, repeticiones 1-100, días ≤ evaluación's `dias_disponibles`.
 
-- [ ] **Step 5: Implement `POST /api/propuestas-rutina`** — looks up the evaluación, builds the profile, calls `proponerRutina`, saves `PENDIENTE` (valid) or `ERROR_IA` (invalid) with `respuestaErrorDb` wrapping the DB insert so a missing-consent trigger error surfaces as 422.
+- [x] **Step 5: Implement `POST /api/propuestas-rutina`** — looks up the evaluación, builds the profile, calls `proponerRutina`, saves `PENDIENTE` (valid) or `ERROR_IA` (invalid) with `respuestaErrorDb` wrapping the DB insert so a missing-consent trigger error surfaces as 422.
 
-- [ ] **Step 6: Implement the GET list/detail routes.**
+- [x] **Step 6: Implement the GET list/detail routes.**
 
-- [ ] **Step 7: Implement `PATCH /api/propuestas-rutina/:id/revisar`** — on `RECHAZAR`, require `motivo_rechazo`, set `estado`, `id_revisor`, `fecha_revision`; on `ACEPTAR`/`MODIFICAR`, additionally call the `asignarRutina` helper (origen `'IA_REVISADA'`, `id_propuesta: id`) with either the proposal's own ejercicios (`ACEPTAR`) or the ones supplied in the body (`MODIFICAR`).
+- [x] **Step 7: Implement `PATCH /api/propuestas-rutina/:id/revisar`** — on `RECHAZAR`, require `motivo_rechazo`, set `estado`, `id_revisor`, `fecha_revision`; on `ACEPTAR`/`MODIFICAR`, additionally call the `asignarRutina` helper (origen `'IA_REVISADA'`, `id_propuesta: id`) with either the proposal's own ejercicios (`ACEPTAR`) or the ones supplied in the body (`MODIFICAR`).
 
-- [ ] **Step 8: Run to verify pass.**
+- [x] **Step 8: Run to verify pass.**
 
-- [ ] **Step 9: Commit**
+- [x] **Step 9: Commit**
 ```bash
 git add src/lib/db/models/propuestaRutina.js src/lib/db/models/index.js src/lib/gemini/proponerRutina.js src/app/api/propuestas-rutina tests/propuestas-rutina.test.ts
 git commit -m "feat: add AI routine proposal request/review/assign flow"
 ```
 
 ## Phase 4 — Flutter app: core + client mode
+
+> **Estado (2026-11-27):** Fases 0–3 (Tareas 1–14, backend en este repo)
+> completas y commiteadas. Las Tareas 15–20 crean `apkarenagym`, un repo
+> Flutter nuevo y separado — fuera del alcance de esta sesión en
+> `Gimnasioarena`; quedan pendientes para cuando se trabaje ese repo.
 
 ### Task 15: `flutter create` + theme + core services
 
