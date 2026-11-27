@@ -1,8 +1,15 @@
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 import { verificarAuthPersonal } from '@/lib/auth/personalAuth';
+import { verificarAuthCliente } from '@/lib/auth/clienteAuth';
 
-const RUTAS_PUBLICAS = ['/api', '/api/health', '/api/personal/login'];
+const RUTAS_PUBLICAS = [
+  '/api',
+  '/api/health',
+  '/api/personal/login',
+  '/api/cliente/login',
+  '/api/cliente/activar-cuenta',
+];
 
 function withCors(response: NextResponse) {
   response.headers.set('Access-Control-Allow-Origin', '*');
@@ -22,7 +29,9 @@ export async function proxy(request: NextRequest) {
     return withCors(NextResponse.next());
   }
 
-  const payload = await verificarAuthPersonal(request);
+  const payload = pathname.startsWith('/api/cliente/')
+    ? await verificarAuthCliente(request)
+    : await verificarAuthPersonal(request);
   if (!payload) {
     return withCors(NextResponse.json({ error: 'No autorizado' }, { status: 401 }));
   }
