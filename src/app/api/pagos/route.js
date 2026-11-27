@@ -1,7 +1,6 @@
 import { NextResponse } from 'next/server';
-import { Op } from 'sequelize';
-import { Pago, RegistroMembresia, Cliente, Membresia, JornadaCaja } from '@/lib/db/models';
-import { listarPaginado } from '@/lib/db/listarPaginado';
+import { Pago, RegistroMembresia, JornadaCaja } from '@/lib/db/models';
+import { listarPagosAgrupados } from '@/lib/db/listarPagosAgrupados';
 import { verificarAuthPersonal } from '@/lib/auth/personalAuth';
 import { respuestaErrorDb } from '@/lib/db/errores';
 import { CANALES_COBRO } from '@/lib/canalesCobro';
@@ -11,37 +10,11 @@ export async function GET(request) {
   const q = searchParams.get('q');
   const idJornada = searchParams.get('id_jornada');
 
-  const resultado = await listarPaginado(Pago, {
+  const resultado = await listarPagosAgrupados({
     page: searchParams.get('page'),
     limit: searchParams.get('limit'),
-    where: idJornada ? { id_jornada: idJornada } : {},
-    order: [['fecha_pago', 'DESC']],
-    include: [
-      {
-        model: RegistroMembresia,
-        as: 'registro',
-        attributes: ['id_registro', 'id_cliente', 'id_membresia'],
-        required: !!q,
-        include: [
-          {
-            model: Cliente,
-            as: 'cliente',
-            attributes: ['nombre', 'apellido', 'telefono'],
-            required: !!q,
-            where: q
-              ? {
-                  [Op.or]: [
-                    { nombre: { [Op.iLike]: `%${q}%` } },
-                    { apellido: { [Op.iLike]: `%${q}%` } },
-                    { telefono: { [Op.iLike]: `%${q}%` } },
-                  ],
-                }
-              : undefined,
-          },
-          { model: Membresia, as: 'membresia', attributes: ['nombre'] },
-        ],
-      },
-    ],
+    q,
+    idJornada,
   });
   return NextResponse.json(resultado);
 }
