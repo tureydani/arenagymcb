@@ -26,6 +26,23 @@ export async function GET(request) {
     q: searchParams.get('q'),
     camposBusqueda: ['nombre', 'apellido', 'telefono'],
   });
+
+  // ENTRENADOR (sin ADMIN/RECEPCION) solo necesita identificar al cliente y
+  // saber si puede evaluarlo — nunca teléfono, email, fecha de nacimiento ni
+  // nada de pagos (spec apkarenagym §4.2).
+  const roles = payload.roles || [];
+  const soloEntrenador = roles.includes('ENTRENADOR') && !roles.includes('ADMIN') && !roles.includes('RECEPCION');
+  if (soloEntrenador) {
+    resultado.data = resultado.data.map((c) => ({
+      id_cliente: c.id_cliente,
+      nombre: c.nombre,
+      apellido: c.apellido,
+      foto_perfil_url: c.foto_perfil_url,
+      activo: c.activo,
+      consentimiento_vigente: !!c.consentimiento_at && !c.consentimiento_revocado_at,
+    }));
+  }
+
   return NextResponse.json(resultado);
 }
 
