@@ -1,9 +1,9 @@
 import { NextResponse } from 'next/server';
 import { Op } from 'sequelize';
-import { Asistencia, Cliente, RegistroMembresia, Membresia, VMembresiasVigentes } from '@/lib/db/models';
+import { Asistencia, Cliente, RegistroMembresia, Membresia } from '@/lib/db/models';
 import { listarPaginado } from '@/lib/db/listarPaginado';
 import { verificarAuthPersonal, exigirPermiso } from '@/lib/auth/personalAuth';
-import { respuestaErrorDb } from '@/lib/db/errores';
+import { crearAsistencia, ErrorAsistencia } from '@/lib/db/crearAsistencia';
 
 export async function GET(request) {
   const payload = await verificarAuthPersonal(request);
@@ -56,24 +56,13 @@ export async function POST(request) {
     return NextResponse.json({ error: 'El cliente y el método (QR o MANUAL) son obligatorios' }, { status: 400 });
   }
 
-  const vigente = await VMembresiasVigentes.findOne({ where: { id_cliente } });
-  if (!vigente) {
-    return NextResponse.json({ error: 'El cliente no tiene una membresía vigente' }, { status: 409 });
-  }
-  if (vigente.limite_asistencias && vigente.asistencias_usadas >= vigente.limite_asistencias) {
-    return NextResponse.json({ error: 'El cliente ya alcanzó el límite de asistencias de su plan' }, { status: 409 });
-  }
-
   try {
-    const asistencia = await Asistencia.create({
-      id_cliente,
-      id_registro: vigente.id_registro,
-      metodo,
-      id_personal: payload.id_personal,
-      anulado: false,
-    });
+    const asistencia = await crearAsistencia({ id_cliente, metodo, id_personal: payload.id_personal });
     return NextResponse.json(asistencia, { status: 201 });
   } catch (err) {
-    return respuestaErrorDb(err, 'El cliente ya tiene una asistencia registrada hoy');
+    if (err instanceof ErrorAsistencia) {
+      return NextResponse.json({ error: err.message }, { status: err.status });
+    }
+    throw err;
   }
 }
