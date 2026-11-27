@@ -22,7 +22,7 @@ export async function GET(request) {
 }
 
 function validarLinea(linea) {
-  if (!linea || Number(linea.monto) <= 0) {
+  if (!linea || !(Number(linea.monto) > 0)) {
     return 'Cada línea necesita un monto mayor a 0';
   }
   if (!CANALES_COBRO.includes(linea.canal_cobro)) {
@@ -57,7 +57,7 @@ export async function POST(request) {
     if (monto === undefined || monto === null) {
       return NextResponse.json({ error: 'El monto es obligatorio' }, { status: 400 });
     }
-    if (Number(monto) <= 0) {
+    if (!(Number(monto) > 0)) {
       return NextResponse.json({ error: 'El monto debe ser mayor a 0' }, { status: 400 });
     }
     if (!CANALES_COBRO.includes(canal_cobro)) {

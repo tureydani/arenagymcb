@@ -88,6 +88,50 @@ describe('POST /api/pagos — pago mixto', () => {
     }
   });
 
+  it('rejects a mixed payload with a missing or non-numeric monto (400, not a DB error)', async () => {
+    const token = await tokenPara(['ADMIN'], ID_ADMIN);
+    const { id_jornada } = await abrirJornadaDePrueba(token, 0);
+    try {
+      const { id_registro } = await crearRegistroDePrueba(ID_ADMIN);
+
+      const sinMonto = await pagosPOST(
+        reqBody('http://localhost/api/pagos', token, {
+          id_registro,
+          lineas: [{ canal_cobro: 'EFECTIVO' }, { canal_cobro: 'TARJETA', monto: 50 }],
+        })
+      );
+      expect(sinMonto.status).toBe(400);
+      expect(await Pago.count({ where: { id_registro } })).toBe(0);
+
+      const montoTexto = await pagosPOST(
+        reqBody('http://localhost/api/pagos', token, {
+          id_registro,
+          lineas: [
+            { canal_cobro: 'EFECTIVO', monto: 'abc' },
+            { canal_cobro: 'TARJETA', monto: 50 },
+          ],
+        })
+      );
+      expect(montoTexto.status).toBe(400);
+      expect(await Pago.count({ where: { id_registro } })).toBe(0);
+    } finally {
+      await cerrarJornada(id_jornada, token);
+    }
+  });
+
+  it('rejects a legacy single payload with a non-numeric monto (400, not a DB error)', async () => {
+    const token = await tokenPara(['ADMIN'], ID_ADMIN);
+    const { id_jornada } = await abrirJornadaDePrueba(token, 0);
+    try {
+      const { id_registro } = await crearRegistroDePrueba(ID_ADMIN);
+      const res = await pagosPOST(reqBody('http://localhost/api/pagos', token, { id_registro, monto: 'abc', canal_cobro: 'QR' }));
+      expect(res.status).toBe(400);
+      expect(await Pago.count({ where: { id_registro } })).toBe(0);
+    } finally {
+      await cerrarJornada(id_jornada, token);
+    }
+  });
+
   it('rejects a mixed payload with an invalid canal_cobro and creates zero rows', async () => {
     const token = await tokenPara(['ADMIN'], ID_ADMIN);
     const { id_jornada } = await abrirJornadaDePrueba(token, 0);
