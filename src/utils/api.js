@@ -15,7 +15,8 @@ api.interceptors.request.use((config) => {
 api.interceptors.response.use(
   (response) => response,
   (error) => {
-    if (error.response?.status === 401 && typeof window !== 'undefined') {
+    const esLogin = error.config?.url?.includes('/personal/login');
+    if (error.response?.status === 401 && !esLogin && typeof window !== 'undefined') {
       sessionStorage.removeItem('personalToken');
       sessionStorage.removeItem('personal');
       // Reemplaza toda la página (no es una navegación de router de React)
