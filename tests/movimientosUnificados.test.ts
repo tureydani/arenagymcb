@@ -3,7 +3,9 @@ import { listarMovimientosUnificados } from '@/lib/db/movimientosUnificados';
 import { MovimientoCaja, Venta } from '@/lib/db/models';
 import { tokenPara } from './helpers/auth';
 import { abrirJornadaDePrueba } from './helpers/jornada';
+import { crearRegistroDePrueba } from './helpers/registro';
 import { POST as movimientosPOST } from '@/app/api/movimientos-caja/route';
+import { POST as pagosPOST } from '@/app/api/pagos/route';
 import { PATCH as anularPATCH } from '@/app/api/movimientos-caja/[id]/anular/route';
 import { PATCH as cerrarPATCH } from '@/app/api/jornadas-caja/[id]/cerrar/route';
 import { GET as movimientosUnifGET } from '@/app/api/jornadas-caja/[id]/movimientos/route';
@@ -130,6 +132,51 @@ describe('listarMovimientosUnificados', () => {
       expect(fila?.categoria).toBe('VENTA_PRODUCTOS');
       expect(fila?.canal_cobro).toBe('QR');
       expect(Number(fila?.monto)).toBe(99.5);
+    } finally {
+      await cerrarJornada(id_jornada, token);
+    }
+  });
+
+  it('expone id_grupo_pago en las filas PAGO para que la pantalla de Caja pueda advertir un pago mixto', async () => {
+    const token = await tokenPara(['ADMIN'], ID_ADMIN);
+    const { id_jornada } = await abrirJornadaDePrueba(token, 0);
+    try {
+      const { id_registro } = await crearRegistroDePrueba(ID_ADMIN);
+      const mixto = await (
+        await pagosPOST(
+          new Request('http://localhost/api/pagos', {
+            method: 'POST',
+            headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+            body: JSON.stringify({
+              id_registro,
+              lineas: [
+                { canal_cobro: 'EFECTIVO', monto: 100 },
+                { canal_cobro: 'TARJETA', monto: 50 },
+              ],
+            }),
+          })
+        )
+      ).json();
+      const simple = await (
+        await pagosPOST(
+          new Request('http://localhost/api/pagos', {
+            method: 'POST',
+            headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+            body: JSON.stringify({ id_registro, monto: 30, canal_cobro: 'QR' }),
+          })
+        )
+      ).json();
+
+      const resultado = await listarMovimientosUnificados(id_jornada, {});
+      const filaMixta = resultado.data.find(
+        (f: { origen: string; id: number }) => f.origen === 'PAGO' && f.id === mixto.pagos[0].id_pago
+      ) as { id_grupo_pago: string | null } | undefined;
+      const filaSimple = resultado.data.find(
+        (f: { origen: string; id: number }) => f.origen === 'PAGO' && f.id === simple.id_pago
+      ) as { id_grupo_pago: string | null } | undefined;
+
+      expect(filaMixta?.id_grupo_pago).toBe(mixto.id_grupo_pago);
+      expect(filaSimple?.id_grupo_pago).toBeNull();
     } finally {
       await cerrarJornada(id_jornada, token);
     }
