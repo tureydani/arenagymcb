@@ -1,5 +1,4 @@
 import { NextResponse } from 'next/server';
-import { Op } from 'sequelize';
 import { Asistencia } from '@/lib/db/models';
 import { verificarAuthCliente } from '@/lib/auth/clienteAuth';
 
