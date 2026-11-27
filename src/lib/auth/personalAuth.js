@@ -1,5 +1,6 @@
 import { SignJWT, jwtVerify } from 'jose';
 import { NextResponse } from 'next/server';
+import { PERMISOS } from './permisos';
 
 // jose (no jsonwebtoken) porque este módulo lo usa middleware.ts, que corre
 // en el Edge Runtime (sin las APIs de Node que jsonwebtoken necesita).
@@ -47,4 +48,14 @@ export function exigirRol(payload, rolesPermitidos) {
     { error: 'No tiene permiso para realizar esta acción' },
     { status: 403 }
   );
+}
+
+/**
+ * Guardia centralizada por módulo + acción (ver/crear/editar/anular), según
+ * la matriz de roles en permisos.js:
+ *   const prohibido = exigirPermiso(payload, 'clientes', 'ver');
+ *   if (prohibido) return prohibido;
+ */
+export function exigirPermiso(payload, modulo, accion) {
+  return exigirRol(payload, PERMISOS[modulo]?.[accion] || []);
 }
