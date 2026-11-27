@@ -45,6 +45,9 @@ export async function POST(request) {
     return NextResponse.json({ error: 'El cliente debe ser mayor de edad' }, { status: 400 });
   }
 
+  const codigo_activacion = String(Math.floor(100000 + Math.random() * 900000));
+  const codigo_activacion_expira = new Date(Date.now() + 15 * 60_000);
+
   try {
     const cliente = await Cliente.create({
       nombre,
@@ -54,8 +57,15 @@ export async function POST(request) {
       fecha_nacimiento,
       activo: true,
       registrado_por: payload.id_personal,
+      codigo_activacion,
+      codigo_activacion_expira,
     });
-    return NextResponse.json(cliente, { status: 201 });
+    const clienteJson = (await Cliente.unscoped().findByPk(cliente.id_cliente)).toJSON();
+    delete clienteJson.password_hash;
+    delete clienteJson.fcm_token;
+    delete clienteJson.intentos_fallidos;
+    delete clienteJson.bloqueado_hasta;
+    return NextResponse.json(clienteJson, { status: 201 });
   } catch (err) {
     return respuestaErrorDb(err, 'Ya existe un cliente activo con ese teléfono o email');
   }
