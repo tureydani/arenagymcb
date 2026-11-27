@@ -1,10 +1,10 @@
 import { NextResponse } from 'next/server';
 import { obtenerResumenJornada } from '@/lib/db/resumenJornada';
-import { verificarAuthPersonal, exigirRol } from '@/lib/auth/personalAuth';
+import { verificarAuthPersonal, exigirPermiso } from '@/lib/auth/personalAuth';
 
 export async function GET(request, { params }) {
   const payload = await verificarAuthPersonal(request);
-  const prohibido = exigirRol(payload, ['ADMIN', 'RECEPCION']);
+  const prohibido = exigirPermiso(payload, 'caja', 'ver');
   if (prohibido) return prohibido;
 
   const { id } = await params;

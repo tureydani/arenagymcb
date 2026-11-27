@@ -1,10 +1,12 @@
 import { NextResponse } from 'next/server';
 import { Maquina } from '@/lib/db/models';
-import { verificarAuthPersonal } from '@/lib/auth/personalAuth';
+import { verificarAuthPersonal, exigirPermiso } from '@/lib/auth/personalAuth';
 import { respuestaErrorDb } from '@/lib/db/errores';
 
 export async function PATCH(request, { params }) {
-  await verificarAuthPersonal(request);
+  const payload = await verificarAuthPersonal(request);
+  const prohibido = exigirPermiso(payload, 'maquinas', 'editar');
+  if (prohibido) return prohibido;
 
   const { id } = await params;
   const body = await request.json();

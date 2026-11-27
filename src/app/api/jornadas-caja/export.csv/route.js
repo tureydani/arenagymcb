@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { JornadaCaja, Personal } from '@/lib/db/models';
 import { construirCsv } from '@/lib/csv';
-import { verificarAuthPersonal, exigirRol } from '@/lib/auth/personalAuth';
+import { verificarAuthPersonal, exigirPermiso } from '@/lib/auth/personalAuth';
 import { construirFiltrosHistorial } from '../route';
 
 const ENCABEZADOS = [
@@ -11,7 +11,7 @@ const ENCABEZADOS = [
 
 export async function GET(request) {
   const payload = await verificarAuthPersonal(request);
-  const prohibido = exigirRol(payload, ['ADMIN', 'RECEPCION']);
+  const prohibido = exigirPermiso(payload, 'caja', 'ver');
   if (prohibido) return prohibido;
 
   const { searchParams } = new URL(request.url);

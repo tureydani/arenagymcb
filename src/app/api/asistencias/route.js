@@ -2,10 +2,14 @@ import { NextResponse } from 'next/server';
 import { Op } from 'sequelize';
 import { Asistencia, Cliente, RegistroMembresia, Membresia, VMembresiasVigentes } from '@/lib/db/models';
 import { listarPaginado } from '@/lib/db/listarPaginado';
-import { verificarAuthPersonal } from '@/lib/auth/personalAuth';
+import { verificarAuthPersonal, exigirPermiso } from '@/lib/auth/personalAuth';
 import { respuestaErrorDb } from '@/lib/db/errores';
 
 export async function GET(request) {
+  const payload = await verificarAuthPersonal(request);
+  const prohibido = exigirPermiso(payload, 'asistencias', 'ver');
+  if (prohibido) return prohibido;
+
   const { searchParams } = new URL(request.url);
   const q = searchParams.get('q');
 
@@ -42,6 +46,9 @@ export async function GET(request) {
 
 export async function POST(request) {
   const payload = await verificarAuthPersonal(request);
+  const prohibido = exigirPermiso(payload, 'asistencias', 'crear');
+  if (prohibido) return prohibido;
+
   const body = await request.json();
   const { id_cliente, metodo } = body;
 

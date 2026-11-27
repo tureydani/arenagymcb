@@ -1,13 +1,13 @@
 import { NextResponse } from 'next/server';
 import { Rutina } from '@/lib/db/models';
-import { verificarAuthPersonal, exigirRol } from '@/lib/auth/personalAuth';
+import { verificarAuthPersonal, exigirPermiso } from '@/lib/auth/personalAuth';
 
 // Archivar cierra la rutina (no hay "anular": no es dinero/asistencia, es
 // el fin natural del ciclo de vida). Libera el slot único de "una rutina
 // ACTIVA por cliente" para poder asignar una nueva.
 export async function PATCH(request, { params }) {
   const payload = await verificarAuthPersonal(request);
-  const prohibido = exigirRol(payload, ['ADMIN', 'ENTRENADOR']);
+  const prohibido = exigirPermiso(payload, 'rutinas', 'editar');
   if (prohibido) return prohibido;
 
   const { id } = await params;

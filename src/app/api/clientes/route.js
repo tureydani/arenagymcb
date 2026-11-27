@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { Cliente } from '@/lib/db/models';
 import { listarPaginado } from '@/lib/db/listarPaginado';
-import { verificarAuthPersonal } from '@/lib/auth/personalAuth';
+import { verificarAuthPersonal, exigirPermiso } from '@/lib/auth/personalAuth';
 import { respuestaErrorDb } from '@/lib/db/errores';
 
 function esMayorDeEdad(fechaNacimiento) {
@@ -15,6 +15,10 @@ function esMayorDeEdad(fechaNacimiento) {
 }
 
 export async function GET(request) {
+  const payload = await verificarAuthPersonal(request);
+  const prohibido = exigirPermiso(payload, 'clientes', 'ver');
+  if (prohibido) return prohibido;
+
   const { searchParams } = new URL(request.url);
   const resultado = await listarPaginado(Cliente, {
     page: searchParams.get('page'),
@@ -27,6 +31,9 @@ export async function GET(request) {
 
 export async function POST(request) {
   const payload = await verificarAuthPersonal(request);
+  const prohibido = exigirPermiso(payload, 'clientes', 'crear');
+  if (prohibido) return prohibido;
+
   const body = await request.json();
   const { nombre, apellido, telefono, email, fecha_nacimiento } = body;
 

@@ -1,8 +1,12 @@
 import { NextResponse } from 'next/server';
 import { Rutina, RutinaEjercicio, Cliente, Personal, Maquina } from '@/lib/db/models';
-import { verificarAuthPersonal, exigirRol } from '@/lib/auth/personalAuth';
+import { verificarAuthPersonal, exigirPermiso } from '@/lib/auth/personalAuth';
 
 export async function GET(request, { params }) {
+  const payload = await verificarAuthPersonal(request);
+  const prohibidoVer = exigirPermiso(payload, 'rutinas', 'ver');
+  if (prohibidoVer) return prohibidoVer;
+
   const { id } = await params;
 
   const rutina = await Rutina.findByPk(id, {
@@ -31,7 +35,7 @@ export async function GET(request, { params }) {
 // ejercicios no se editan aquí (se fijan al crear la rutina).
 export async function PATCH(request, { params }) {
   const payload = await verificarAuthPersonal(request);
-  const prohibido = exigirRol(payload, ['ADMIN', 'ENTRENADOR']);
+  const prohibido = exigirPermiso(payload, 'rutinas', 'editar');
   if (prohibido) return prohibido;
 
   const { id } = await params;

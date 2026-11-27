@@ -2,10 +2,14 @@ import { NextResponse } from 'next/server';
 import bcrypt from 'bcryptjs';
 import { Personal } from '@/lib/db/models';
 import { listarPaginado } from '@/lib/db/listarPaginado';
-import { verificarAuthPersonal, exigirRol } from '@/lib/auth/personalAuth';
+import { verificarAuthPersonal, exigirPermiso } from '@/lib/auth/personalAuth';
 import { respuestaErrorDb } from '@/lib/db/errores';
 
 export async function GET(request) {
+  const payload = await verificarAuthPersonal(request);
+  const prohibido = exigirPermiso(payload, 'personal', 'ver');
+  if (prohibido) return prohibido;
+
   const { searchParams } = new URL(request.url);
   const resultado = await listarPaginado(Personal, {
     page: searchParams.get('page'),
@@ -18,7 +22,7 @@ export async function GET(request) {
 
 export async function POST(request) {
   const payload = await verificarAuthPersonal(request);
-  const prohibido = exigirRol(payload, ['ADMIN']);
+  const prohibido = exigirPermiso(payload, 'personal', 'crear');
   if (prohibido) return prohibido;
 
   const body = await request.json();

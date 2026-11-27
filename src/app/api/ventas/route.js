@@ -3,11 +3,15 @@ import { Op } from 'sequelize';
 import sequelize from '@/lib/db/sequelize';
 import { Venta, DetalleVenta, Producto, Cliente, JornadaCaja } from '@/lib/db/models';
 import { listarPaginado } from '@/lib/db/listarPaginado';
-import { verificarAuthPersonal } from '@/lib/auth/personalAuth';
+import { verificarAuthPersonal, exigirPermiso } from '@/lib/auth/personalAuth';
 import { respuestaErrorDb } from '@/lib/db/errores';
 import { CANALES_COBRO } from '@/lib/canalesCobro';
 
 export async function GET(request) {
+  const payload = await verificarAuthPersonal(request);
+  const prohibido = exigirPermiso(payload, 'ventas', 'ver');
+  if (prohibido) return prohibido;
+
   const { searchParams } = new URL(request.url);
   const q = searchParams.get('q');
   const idJornada = searchParams.get('id_jornada');
@@ -39,6 +43,9 @@ export async function GET(request) {
 
 export async function POST(request) {
   const payload = await verificarAuthPersonal(request);
+  const prohibido = exigirPermiso(payload, 'ventas', 'crear');
+  if (prohibido) return prohibido;
+
   const body = await request.json();
   const { id_cliente, canal_cobro, items } = body;
 

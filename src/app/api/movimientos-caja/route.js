@@ -1,13 +1,13 @@
 import { NextResponse } from 'next/server';
 import { JornadaCaja, MovimientoCaja } from '@/lib/db/models';
 import { listarPaginado } from '@/lib/db/listarPaginado';
-import { verificarAuthPersonal, exigirRol } from '@/lib/auth/personalAuth';
+import { verificarAuthPersonal, exigirPermiso } from '@/lib/auth/personalAuth';
 import { respuestaErrorDb } from '@/lib/db/errores';
 import { CATEGORIAS_CAJA } from '@/lib/categoriasCaja';
 
 export async function GET(request) {
   const payload = await verificarAuthPersonal(request);
-  const prohibido = exigirRol(payload, ['ADMIN', 'RECEPCION']);
+  const prohibido = exigirPermiso(payload, 'caja', 'ver');
   if (prohibido) return prohibido;
 
   const { searchParams } = new URL(request.url);
@@ -26,7 +26,7 @@ export async function GET(request) {
 
 export async function POST(request) {
   const payload = await verificarAuthPersonal(request);
-  const prohibido = exigirRol(payload, ['ADMIN', 'RECEPCION']);
+  const prohibido = exigirPermiso(payload, 'caja', 'crear');
   if (prohibido) return prohibido;
 
   const body = await request.json();

@@ -1,12 +1,12 @@
 import { NextResponse } from 'next/server';
 import { listarMovimientosUnificados } from '@/lib/db/movimientosUnificados';
 import { JornadaCaja } from '@/lib/db/models';
-import { verificarAuthPersonal, exigirRol } from '@/lib/auth/personalAuth';
+import { verificarAuthPersonal, exigirPermiso } from '@/lib/auth/personalAuth';
 import { CANALES_COBRO } from '@/lib/canalesCobro';
 
 export async function GET(request, { params }) {
   const payload = await verificarAuthPersonal(request);
-  const prohibido = exigirRol(payload, ['ADMIN', 'RECEPCION']);
+  const prohibido = exigirPermiso(payload, 'caja', 'ver');
   if (prohibido) return prohibido;
 
   const { id } = await params;

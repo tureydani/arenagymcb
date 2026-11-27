@@ -3,13 +3,13 @@ import { obtenerResumenJornada } from '@/lib/db/resumenJornada';
 import { listarMovimientosUnificados } from '@/lib/db/movimientosUnificados';
 import { construirCsv } from '@/lib/csv';
 import { fechaBoliviaISO, horaBolivia } from '@/lib/fechaBolivia';
-import { verificarAuthPersonal, exigirRol } from '@/lib/auth/personalAuth';
+import { verificarAuthPersonal, exigirPermiso } from '@/lib/auth/personalAuth';
 
 const ENCABEZADOS = ['jornada', 'fecha', 'hora', 'tipo', 'concepto', 'canal', 'categoria', 'monto_bs', 'responsable', 'anulado'];
 
 export async function GET(request, { params }) {
   const payload = await verificarAuthPersonal(request);
-  const prohibido = exigirRol(payload, ['ADMIN', 'RECEPCION']);
+  const prohibido = exigirPermiso(payload, 'caja', 'ver');
   if (prohibido) return prohibido;
 
   const { id } = await params;

@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { Cliente } from '@/lib/db/models';
+import { verificarAuthPersonal, exigirPermiso } from '@/lib/auth/personalAuth';
 
 // Consentimiento informado (SF-17): lo exige un trigger de la DB para poder
 // crear una evaluación o una propuesta de rutina con IA. `consentimiento_at`
@@ -8,6 +9,10 @@ import { Cliente } from '@/lib/db/models';
 // la revocación y renueva la fecha/versión (ver constraint
 // chk_clientes_consent en arena_gym_schema.sql: at y version van juntos).
 export async function PATCH(request, { params }) {
+  const payload = await verificarAuthPersonal(request);
+  const prohibido = exigirPermiso(payload, 'clientes', 'consentimiento');
+  if (prohibido) return prohibido;
+
   const { id } = await params;
   const { accion, version } = await request.json();
 

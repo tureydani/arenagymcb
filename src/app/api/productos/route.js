@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { Producto } from '@/lib/db/models';
 import { listarPaginado } from '@/lib/db/listarPaginado';
-import { verificarAuthPersonal } from '@/lib/auth/personalAuth';
+import { verificarAuthPersonal, exigirPermiso } from '@/lib/auth/personalAuth';
 import { respuestaErrorDb } from '@/lib/db/errores';
 
 function validarMayoreo({ precio, precio_mayoreo, cantidad_mayoreo }) {
@@ -20,6 +20,10 @@ function validarMayoreo({ precio, precio_mayoreo, cantidad_mayoreo }) {
 }
 
 export async function GET(request) {
+  const payload = await verificarAuthPersonal(request);
+  const prohibido = exigirPermiso(payload, 'productos', 'ver');
+  if (prohibido) return prohibido;
+
   const { searchParams } = new URL(request.url);
   const resultado = await listarPaginado(Producto, {
     page: searchParams.get('page'),
@@ -32,7 +36,9 @@ export async function GET(request) {
 }
 
 export async function POST(request) {
-  await verificarAuthPersonal(request);
+  const payload = await verificarAuthPersonal(request);
+  const prohibido = exigirPermiso(payload, 'productos', 'crear');
+  if (prohibido) return prohibido;
 
   const body = await request.json();
   const { nombre, precio, stock, precio_mayoreo, cantidad_mayoreo } = body;

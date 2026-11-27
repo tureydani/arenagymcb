@@ -1,7 +1,12 @@
 import { NextResponse } from 'next/server';
 import { Cliente } from '@/lib/db/models';
+import { verificarAuthPersonal, exigirPermiso } from '@/lib/auth/personalAuth';
 
 export async function PATCH(request, { params }) {
+  const payload = await verificarAuthPersonal(request);
+  const prohibido = exigirPermiso(payload, 'clientes', 'editar');
+  if (prohibido) return prohibido;
+
   const { id } = await params;
   const body = await request.json();
   const { nombre, apellido, telefono, email, fecha_nacimiento, activo } = body;

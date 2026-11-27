@@ -2,13 +2,17 @@ import { NextResponse } from 'next/server';
 import { Op } from 'sequelize';
 import { Evaluacion, Cliente, Personal } from '@/lib/db/models';
 import { listarPaginado } from '@/lib/db/listarPaginado';
-import { verificarAuthPersonal, exigirRol } from '@/lib/auth/personalAuth';
+import { verificarAuthPersonal, exigirPermiso } from '@/lib/auth/personalAuth';
 import { respuestaErrorDb } from '@/lib/db/errores';
 
 const ENFOQUES = ['HIPERTROFIA', 'FUERZA', 'PERDIDA_GRASA', 'SALUD_GENERAL', 'OTRO'];
 const MEDIDAS = ['peso_kg', 'altura_cm', 'pecho_cm', 'cintura_cm', 'cadera_cm', 'brazo_cm', 'muslo_cm'];
 
 export async function GET(request) {
+  const payload = await verificarAuthPersonal(request);
+  const prohibido = exigirPermiso(payload, 'evaluaciones', 'ver');
+  if (prohibido) return prohibido;
+
   const { searchParams } = new URL(request.url);
   const q = searchParams.get('q');
   const idCliente = searchParams.get('id_cliente');
@@ -41,7 +45,7 @@ export async function GET(request) {
 
 export async function POST(request) {
   const payload = await verificarAuthPersonal(request);
-  const prohibido = exigirRol(payload, ['ADMIN', 'ENTRENADOR']);
+  const prohibido = exigirPermiso(payload, 'evaluaciones', 'crear');
   if (prohibido) return prohibido;
 
   const body = await request.json();

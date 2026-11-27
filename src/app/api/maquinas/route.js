@@ -1,10 +1,14 @@
 import { NextResponse } from 'next/server';
 import { Maquina } from '@/lib/db/models';
 import { listarPaginado } from '@/lib/db/listarPaginado';
-import { verificarAuthPersonal } from '@/lib/auth/personalAuth';
+import { verificarAuthPersonal, exigirPermiso } from '@/lib/auth/personalAuth';
 import { respuestaErrorDb } from '@/lib/db/errores';
 
 export async function GET(request) {
+  const payload = await verificarAuthPersonal(request);
+  const prohibido = exigirPermiso(payload, 'maquinas', 'ver');
+  if (prohibido) return prohibido;
+
   const { searchParams } = new URL(request.url);
   const resultado = await listarPaginado(Maquina, {
     page: searchParams.get('page'),
@@ -17,7 +21,9 @@ export async function GET(request) {
 }
 
 export async function POST(request) {
-  await verificarAuthPersonal(request);
+  const payload = await verificarAuthPersonal(request);
+  const prohibido = exigirPermiso(payload, 'maquinas', 'crear');
+  if (prohibido) return prohibido;
 
   const body = await request.json();
   const { nombre, grupo_muscular, descripcion, imagen_url } = body;

@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { Producto } from '@/lib/db/models';
-import { verificarAuthPersonal } from '@/lib/auth/personalAuth';
+import { verificarAuthPersonal, exigirPermiso } from '@/lib/auth/personalAuth';
 import { respuestaErrorDb } from '@/lib/db/errores';
 
 function validarMayoreo({ precio, precio_mayoreo, cantidad_mayoreo }) {
@@ -19,7 +19,9 @@ function validarMayoreo({ precio, precio_mayoreo, cantidad_mayoreo }) {
 }
 
 export async function PATCH(request, { params }) {
-  await verificarAuthPersonal(request);
+  const payload = await verificarAuthPersonal(request);
+  const prohibido = exigirPermiso(payload, 'productos', 'editar');
+  if (prohibido) return prohibido;
 
   const { id } = await params;
   const body = await request.json();

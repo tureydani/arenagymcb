@@ -1,10 +1,14 @@
 import { NextResponse } from 'next/server';
 import { RegistroCumplimiento, RutinaEjercicio, Rutina, Cliente, Maquina } from '@/lib/db/models';
 import { listarPaginado } from '@/lib/db/listarPaginado';
-import { verificarAuthPersonal, exigirRol } from '@/lib/auth/personalAuth';
+import { verificarAuthPersonal, exigirPermiso } from '@/lib/auth/personalAuth';
 import { respuestaErrorDb } from '@/lib/db/errores';
 
 export async function GET(request) {
+  const payload = await verificarAuthPersonal(request);
+  const prohibido = exigirPermiso(payload, 'cumplimiento', 'ver');
+  if (prohibido) return prohibido;
+
   const { searchParams } = new URL(request.url);
   const idRutina = searchParams.get('id_rutina');
 
@@ -31,7 +35,7 @@ export async function GET(request) {
 
 export async function POST(request) {
   const payload = await verificarAuthPersonal(request);
-  const prohibido = exigirRol(payload, ['ADMIN', 'ENTRENADOR']);
+  const prohibido = exigirPermiso(payload, 'cumplimiento', 'crear');
   if (prohibido) return prohibido;
 
   const body = await request.json();

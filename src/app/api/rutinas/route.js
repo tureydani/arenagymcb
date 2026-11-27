@@ -3,10 +3,14 @@ import { Op } from 'sequelize';
 import sequelize from '@/lib/db/sequelize';
 import { Rutina, RutinaEjercicio, Cliente, Personal } from '@/lib/db/models';
 import { listarPaginado } from '@/lib/db/listarPaginado';
-import { verificarAuthPersonal, exigirRol } from '@/lib/auth/personalAuth';
+import { verificarAuthPersonal, exigirPermiso } from '@/lib/auth/personalAuth';
 import { respuestaErrorDb } from '@/lib/db/errores';
 
 export async function GET(request) {
+  const payload = await verificarAuthPersonal(request);
+  const prohibido = exigirPermiso(payload, 'rutinas', 'ver');
+  if (prohibido) return prohibido;
+
   const { searchParams } = new URL(request.url);
   const q = searchParams.get('q');
   const estado = searchParams.get('estado');
@@ -39,7 +43,7 @@ export async function GET(request) {
 
 export async function POST(request) {
   const payload = await verificarAuthPersonal(request);
-  const prohibido = exigirRol(payload, ['ADMIN', 'ENTRENADOR']);
+  const prohibido = exigirPermiso(payload, 'rutinas', 'crear');
   if (prohibido) return prohibido;
 
   const body = await request.json();

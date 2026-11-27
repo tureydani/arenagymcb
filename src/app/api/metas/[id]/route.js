@@ -1,13 +1,13 @@
 import { NextResponse } from 'next/server';
 import { Meta } from '@/lib/db/models';
-import { verificarAuthPersonal, exigirRol } from '@/lib/auth/personalAuth';
+import { verificarAuthPersonal, exigirPermiso } from '@/lib/auth/personalAuth';
 import { respuestaErrorDb } from '@/lib/db/errores';
 
 const ESTADOS = ['ACTIVA', 'CUMPLIDA', 'CANCELADA'];
 
 export async function PATCH(request, { params }) {
   const payload = await verificarAuthPersonal(request);
-  const prohibido = exigirRol(payload, ['ADMIN', 'ENTRENADOR']);
+  const prohibido = exigirPermiso(payload, 'metas', 'editar');
   if (prohibido) return prohibido;
 
   const { id } = await params;

@@ -1,10 +1,10 @@
 import { NextResponse } from 'next/server';
 import { JornadaCaja, VJornadaResumen } from '@/lib/db/models';
-import { verificarAuthPersonal, exigirRol } from '@/lib/auth/personalAuth';
+import { verificarAuthPersonal, exigirPermiso } from '@/lib/auth/personalAuth';
 
 export async function PATCH(request, { params }) {
   const payload = await verificarAuthPersonal(request);
-  const prohibido = exigirRol(payload, ['ADMIN', 'RECEPCION']);
+  const prohibido = exigirPermiso(payload, 'caja', 'cerrar');
   if (prohibido) return prohibido;
 
   const { id } = await params;

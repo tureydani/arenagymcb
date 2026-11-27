@@ -3,11 +3,11 @@ import { obtenerResumenJornada } from '@/lib/db/resumenJornada';
 import { listarMovimientosUnificados } from '@/lib/db/movimientosUnificados';
 import { generarReportePdfJornada } from '@/lib/pdf/reporteCaja';
 import { JornadaCaja, Personal } from '@/lib/db/models';
-import { verificarAuthPersonal, exigirRol } from '@/lib/auth/personalAuth';
+import { verificarAuthPersonal, exigirPermiso } from '@/lib/auth/personalAuth';
 
 export async function GET(request, { params }) {
   const payload = await verificarAuthPersonal(request);
-  const prohibido = exigirRol(payload, ['ADMIN', 'RECEPCION']);
+  const prohibido = exigirPermiso(payload, 'caja', 'ver');
   if (prohibido) return prohibido;
 
   const { id } = await params;

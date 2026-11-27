@@ -1,14 +1,14 @@
 import { NextResponse } from 'next/server';
 import sequelize from '@/lib/db/sequelize';
 import { Venta, DetalleVenta, Producto } from '@/lib/db/models';
-import { verificarAuthPersonal, exigirRol } from '@/lib/auth/personalAuth';
+import { verificarAuthPersonal, exigirPermiso } from '@/lib/auth/personalAuth';
 
 // Anular una venta repone el stock de cada línea: la venta descontó stock al
 // crearse (la API lo decide, no hay trigger para esto, ver
 // arena_gym_schema.sql sección 4), así que revertirla debe devolverlo.
 export async function PATCH(request, { params }) {
   const payload = await verificarAuthPersonal(request);
-  const prohibido = exigirRol(payload, ['ADMIN']);
+  const prohibido = exigirPermiso(payload, 'ventas', 'anular');
   if (prohibido) return prohibido;
 
   const { id } = await params;
