@@ -21,6 +21,10 @@ Cliente.init(
     activo: DataTypes.BOOLEAN,
     registrado_por: DataTypes.INTEGER,
     created_at: DataTypes.DATE,
+    codigo_activacion: DataTypes.STRING(10),
+    codigo_activacion_expira: DataTypes.DATE,
+    intentos_fallidos: DataTypes.SMALLINT,
+    bloqueado_hasta: DataTypes.DATE,
   },
   {
     sequelize,
@@ -28,7 +32,9 @@ Cliente.init(
     tableName: 'clientes',
     timestamps: false,
     defaultScope: {
-      attributes: { exclude: ['password_hash', 'fcm_token'] },
+      attributes: {
+        exclude: ['password_hash', 'fcm_token', 'codigo_activacion', 'codigo_activacion_expira', 'intentos_fallidos', 'bloqueado_hasta'],
+      },
     },
   }
 );

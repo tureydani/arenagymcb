@@ -81,6 +81,11 @@ CREATE TABLE clientes (
   activo                 BOOLEAN      NOT NULL DEFAULT TRUE,
   registrado_por         INTEGER      NOT NULL REFERENCES personal(id_personal),
   created_at             TIMESTAMPTZ  NOT NULL DEFAULT now(),
+  -- Activación de cuenta (código de un solo uso) y rate-limit de login (apkarenagym)
+  codigo_activacion         VARCHAR(10),
+  codigo_activacion_expira  TIMESTAMPTZ,
+  intentos_fallidos         SMALLINT     NOT NULL DEFAULT 0,
+  bloqueado_hasta           TIMESTAMPTZ,
   CONSTRAINT chk_clientes_telefono CHECK (telefono ~ '^[0-9]{7,15}$'),
   CONSTRAINT chk_clientes_consent  CHECK ((consentimiento_at IS NULL) = (consentimiento_version IS NULL))
 );
