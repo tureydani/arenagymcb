@@ -10,6 +10,8 @@ import { GET as pagosGET } from '@/app/api/pagos/route';
 
 const ID_ADMIN = 2;
 
+type PagoAgrupadoTest = { lineas: unknown[]; monto_total: string; id_grupo_pago: string | null; anulado: boolean };
+
 async function cerrarJornada(id: number, token: string) {
   await cerrarPATCH(
     new Request(`http://localhost/api/jornadas-caja/${id}/cerrar`, {
@@ -35,11 +37,11 @@ describe('listarPagosAgrupados', () => {
       const { data, total } = await listarPagosAgrupados({ idJornada: id_jornada });
 
       expect(total).toBe(2);
-      const mixto = data.find((p) => p.lineas.length === 2)!;
+      const mixto = (data as PagoAgrupadoTest[]).find((p) => p.lineas.length === 2)!;
       expect(Number(mixto.monto_total)).toBe(150);
       expect(mixto.id_grupo_pago).toBe(grupo);
       expect(mixto.anulado).toBe(false);
-      const simple = data.find((p) => p.lineas.length === 1)!;
+      const simple = (data as PagoAgrupadoTest[]).find((p) => p.lineas.length === 1)!;
       expect(Number(simple.monto_total)).toBe(30);
       expect(simple.id_grupo_pago).toBeNull();
     } finally {
@@ -62,7 +64,7 @@ describe('listarPagosAgrupados', () => {
 
       expect(total).toBe(3);
       expect(data).toHaveLength(2);
-      expect(data.every((p) => p.lineas.length === 2)).toBe(true);
+      expect((data as PagoAgrupadoTest[]).every((p) => p.lineas.length === 2)).toBe(true);
     } finally {
       await cerrarJornada(id_jornada, token);
     }
