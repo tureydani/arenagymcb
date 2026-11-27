@@ -14,6 +14,8 @@ import FormField, { inputClass } from '@/components/ui/FormField';
 import RowActionButton from '@/components/ui/RowActionButton';
 import { IconBan } from '@/components/ui/icons';
 import { CANALES_COBRO } from '@/lib/canalesCobro';
+import { usePersonal } from '@/app/dashboard/DashboardShell';
+import { tienePermiso } from '@/lib/auth/permisos';
 
 type Pago = {
   id_pago: number;
@@ -45,6 +47,8 @@ export default function PagosPage() {
   const { filas, total, page, limit, q, cargando, setPage, buscar, crear, cerrar } =
     useCrudResource<Pago>('pagos');
   const { mostrar } = useToast();
+  const { roles } = usePersonal();
+  const puedeAnular = tienePermiso(roles, 'pagos', 'anular');
 
   const [modalAbierto, setModalAbierto] = useState(false);
   const [anulando, setAnulando] = useState<Pago | null>(null);
@@ -122,7 +126,7 @@ export default function PagosPage() {
           cargando={cargando}
           mensajeVacio="No hay pagos registrados."
           acciones={(p) =>
-            !p.anulado && (
+            puedeAnular && !p.anulado && (
               <RowActionButton titulo="Anular" tono="danger" onClick={() => setAnulando(p)}>
                 <IconBan />
               </RowActionButton>

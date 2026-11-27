@@ -13,6 +13,8 @@ import FormField, { inputClass } from '@/components/ui/FormField';
 import RowActionButton from '@/components/ui/RowActionButton';
 import { IconBan, IconCheck, IconPencil } from '@/components/ui/icons';
 import api from '@/utils/api';
+import { usePersonal } from '@/app/dashboard/DashboardShell';
+import { tienePermiso, ENTRENADOR } from '@/lib/auth/permisos';
 
 type Cliente = {
   id_cliente: number;
@@ -34,6 +36,8 @@ export default function ClientesPage() {
   const { filas, total, page, limit, q, cargando, setPage, buscar, crear, actualizar, recargar } =
     useCrudResource<Cliente>('clientes');
   const { mostrar } = useToast();
+  const { roles } = usePersonal();
+  const puedeEditar = tienePermiso(roles, 'clientes', 'editar');
 
   const [modalAbierto, setModalAbierto] = useState(false);
   const [editando, setEditando] = useState<Cliente | null>(null);
@@ -156,7 +160,7 @@ export default function ClientesPage() {
           <h1 className="font-display text-xl font-semibold">Clientes</h1>
           <p className="text-sm text-[var(--text-secondary)]">{total} clientes registrados</p>
         </div>
-        <Button onClick={abrirCrear}>+ Agregar cliente</Button>
+        {puedeEditar && <Button onClick={abrirCrear}>+ Agregar cliente</Button>}
       </div>
 
       <div className="mt-4">
@@ -172,22 +176,26 @@ export default function ClientesPage() {
           mensajeVacio="No hay clientes registrados."
           acciones={(c) => (
             <>
-              <RowActionButton
-                titulo="Editar"
-                onClick={() => {
-                  setEditando(c);
-                  setModalAbierto(true);
-                }}
-              >
-                <IconPencil />
-              </RowActionButton>
-              <RowActionButton
-                titulo={c.activo ? 'Desactivar' : 'Activar'}
-                tono={c.activo ? 'danger' : 'neutral'}
-                onClick={() => setCambiandoEstado(c)}
-              >
-                {c.activo ? <IconBan /> : <IconCheck />}
-              </RowActionButton>
+              {puedeEditar && (
+                <RowActionButton
+                  titulo="Editar"
+                  onClick={() => {
+                    setEditando(c);
+                    setModalAbierto(true);
+                  }}
+                >
+                  <IconPencil />
+                </RowActionButton>
+              )}
+              {puedeEditar && (
+                <RowActionButton
+                  titulo={c.activo ? 'Desactivar' : 'Activar'}
+                  tono={c.activo ? 'danger' : 'neutral'}
+                  onClick={() => setCambiandoEstado(c)}
+                >
+                  {c.activo ? <IconBan /> : <IconCheck />}
+                </RowActionButton>
+              )}
               {estadoConsentimiento(c) === 'FIRMADO' ? (
                 <RowActionButton titulo="Revocar consentimiento" tono="danger" onClick={() => setRevocandoConsentimiento(c)}>
                   <IconBan />
@@ -262,6 +270,12 @@ export default function ClientesPage() {
               Confirma que {otorgandoConsentimiento.nombre} {otorgandoConsentimiento.apellido} firmó el consentimiento
               informado (requerido para evaluaciones físicas y rutinas con IA).
             </p>
+            {roles?.includes(ENTRENADOR) && (
+              <p className="text-sm text-[var(--text-secondary)]">
+                La IA que genera las rutinas solo recibe medidas y datos físicos, nunca el nombre del cliente: su
+                identidad no se comparte en ningún momento.
+              </p>
+            )}
             <FormField label="Versión del documento firmado">
               <input name="version" required defaultValue="v1.0" className={inputClass} />
             </FormField>

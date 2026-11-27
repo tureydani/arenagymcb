@@ -13,6 +13,8 @@ import FormField, { inputClass } from '@/components/ui/FormField';
 import RowActionButton from '@/components/ui/RowActionButton';
 import { IconBan, IconEye } from '@/components/ui/icons';
 import { CANALES_COBRO } from '@/lib/canalesCobro';
+import { usePersonal } from '@/app/dashboard/DashboardShell';
+import { tienePermiso } from '@/lib/auth/permisos';
 
 type Venta = {
   id_venta: number;
@@ -60,6 +62,8 @@ function precioParaCantidad(producto: ProductoVenta, cantidad: number): number {
 export default function VentasPage() {
   const { filas, total, page, limit, cargando, setPage, crear, cerrar } = useCrudResource<Venta>('ventas');
   const { mostrar } = useToast();
+  const { roles } = usePersonal();
+  const puedeAnular = tienePermiso(roles, 'ventas', 'anular');
 
   const [modalAbierto, setModalAbierto] = useState(false);
   const [anulando, setAnulando] = useState<Venta | null>(null);
@@ -194,7 +198,7 @@ export default function VentasPage() {
               <RowActionButton titulo="Ver detalle" onClick={() => verDetalle(v)}>
                 <IconEye />
               </RowActionButton>
-              {!v.anulado && (
+              {puedeAnular && !v.anulado && (
                 <RowActionButton titulo="Anular" tono="danger" onClick={() => setAnulando(v)}>
                   <IconBan />
                 </RowActionButton>

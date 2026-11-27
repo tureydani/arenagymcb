@@ -12,6 +12,8 @@ import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import FormField, { inputClass } from '@/components/ui/FormField';
 import RowActionButton from '@/components/ui/RowActionButton';
 import { IconBan, IconCheck, IconPencil } from '@/components/ui/icons';
+import { usePersonal } from '@/app/dashboard/DashboardShell';
+import { tienePermiso } from '@/lib/auth/permisos';
 
 type Producto = {
   id_producto: number;
@@ -27,6 +29,8 @@ export default function ProductosPage() {
   const { filas, total, page, limit, q, cargando, setPage, buscar, crear, actualizar } =
     useCrudResource<Producto>('productos');
   const { mostrar } = useToast();
+  const { roles } = usePersonal();
+  const puedeEditar = tienePermiso(roles, 'productos', 'editar');
 
   const [modalAbierto, setModalAbierto] = useState(false);
   const [editando, setEditando] = useState<Producto | null>(null);
@@ -107,15 +111,17 @@ export default function ProductosPage() {
           <h1 className="font-display text-xl font-semibold">Productos</h1>
           <p className="text-sm text-[var(--text-secondary)]">{total} productos</p>
         </div>
-        <Button
-          onClick={() => {
-            setEditando(null);
-            setErrorForm(null);
-            setModalAbierto(true);
-          }}
-        >
-          + Agregar producto
-        </Button>
+        {puedeEditar && (
+          <Button
+            onClick={() => {
+              setEditando(null);
+              setErrorForm(null);
+              setModalAbierto(true);
+            }}
+          >
+            + Agregar producto
+          </Button>
+        )}
       </div>
 
       <div className="mt-4">
@@ -129,27 +135,29 @@ export default function ProductosPage() {
           idKey={(p) => p.id_producto}
           cargando={cargando}
           mensajeVacio="No hay productos creados."
-          acciones={(p) => (
-            <>
-              <RowActionButton
-                titulo="Editar"
-                onClick={() => {
-                  setEditando(p);
-                  setErrorForm(null);
-                  setModalAbierto(true);
-                }}
-              >
-                <IconPencil />
-              </RowActionButton>
-              <RowActionButton
-                titulo={p.activo ? 'Desactivar' : 'Activar'}
-                tono={p.activo ? 'danger' : 'neutral'}
-                onClick={() => setCambiandoEstado(p)}
-              >
-                {p.activo ? <IconBan /> : <IconCheck />}
-              </RowActionButton>
-            </>
-          )}
+          acciones={(p) =>
+            puedeEditar ? (
+              <>
+                <RowActionButton
+                  titulo="Editar"
+                  onClick={() => {
+                    setEditando(p);
+                    setErrorForm(null);
+                    setModalAbierto(true);
+                  }}
+                >
+                  <IconPencil />
+                </RowActionButton>
+                <RowActionButton
+                  titulo={p.activo ? 'Desactivar' : 'Activar'}
+                  tono={p.activo ? 'danger' : 'neutral'}
+                  onClick={() => setCambiandoEstado(p)}
+                >
+                  {p.activo ? <IconBan /> : <IconCheck />}
+                </RowActionButton>
+              </>
+            ) : null
+          }
         />
         <Pagination page={page} limit={limit} total={total} onPageChange={setPage} />
       </div>

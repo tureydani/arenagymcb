@@ -13,6 +13,8 @@ import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import FormField, { inputClass } from '@/components/ui/FormField';
 import RowActionButton from '@/components/ui/RowActionButton';
 import { IconBan } from '@/components/ui/icons';
+import { usePersonal } from '@/app/dashboard/DashboardShell';
+import { tienePermiso } from '@/lib/auth/permisos';
 
 type Asistencia = {
   id_asistencia: number;
@@ -33,6 +35,9 @@ export default function AsistenciasPage() {
   const { filas, total, page, limit, q, cargando, setPage, buscar, crear, cerrar } =
     useCrudResource<Asistencia>('asistencias');
   const { mostrar } = useToast();
+  const { roles } = usePersonal();
+  const puedeCrear = tienePermiso(roles, 'asistencias', 'crear');
+  const puedeAnular = tienePermiso(roles, 'asistencias', 'anular');
 
   const [modalAbierto, setModalAbierto] = useState(false);
   const [anulando, setAnulando] = useState<Asistencia | null>(null);
@@ -104,7 +109,7 @@ export default function AsistenciasPage() {
           <h1 className="font-display text-xl font-semibold">Asistencias</h1>
           <p className="text-sm text-[var(--text-secondary)]">{total} asistencias registradas</p>
         </div>
-        <Button onClick={() => setModalAbierto(true)}>+ Registrar asistencia</Button>
+        {puedeCrear && <Button onClick={() => setModalAbierto(true)}>+ Registrar asistencia</Button>}
       </div>
 
       <div className="mt-4">
@@ -119,7 +124,7 @@ export default function AsistenciasPage() {
           cargando={cargando}
           mensajeVacio="No hay asistencias registradas."
           acciones={(a) =>
-            !a.anulado && (
+            puedeAnular && !a.anulado && (
               <RowActionButton titulo="Anular" tono="danger" onClick={() => setAnulando(a)}>
                 <IconBan />
               </RowActionButton>

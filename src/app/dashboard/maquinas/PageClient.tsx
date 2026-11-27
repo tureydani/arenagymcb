@@ -12,6 +12,8 @@ import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import FormField, { inputClass } from '@/components/ui/FormField';
 import RowActionButton from '@/components/ui/RowActionButton';
 import { IconBan, IconCheck, IconPencil } from '@/components/ui/icons';
+import { usePersonal } from '@/app/dashboard/DashboardShell';
+import { tienePermiso } from '@/lib/auth/permisos';
 
 type Maquina = {
   id_maquina: number;
@@ -27,6 +29,8 @@ export default function MaquinasPage() {
   const { filas, total, page, limit, q, cargando, setPage, buscar, crear, actualizar } =
     useCrudResource<Maquina>('maquinas');
   const { mostrar } = useToast();
+  const { roles } = usePersonal();
+  const puedeEditar = tienePermiso(roles, 'maquinas', 'editar');
 
   const [modalAbierto, setModalAbierto] = useState(false);
   const [editando, setEditando] = useState<Maquina | null>(null);
@@ -109,14 +113,16 @@ export default function MaquinasPage() {
           <h1 className="font-display text-xl font-semibold">Máquinas</h1>
           <p className="text-sm text-[var(--text-secondary)]">{total} máquinas</p>
         </div>
-        <Button
-          onClick={() => {
-            setEditando(null);
-            setModalAbierto(true);
-          }}
-        >
-          + Agregar máquina
-        </Button>
+        {puedeEditar && (
+          <Button
+            onClick={() => {
+              setEditando(null);
+              setModalAbierto(true);
+            }}
+          >
+            + Agregar máquina
+          </Button>
+        )}
       </div>
 
       <div className="mt-4">
@@ -130,33 +136,35 @@ export default function MaquinasPage() {
           idKey={(m) => m.id_maquina}
           cargando={cargando}
           mensajeVacio="No hay máquinas creadas."
-          acciones={(m) => (
-            <>
-              <RowActionButton
-                titulo="Editar"
-                onClick={() => {
-                  setEditando(m);
-                  setModalAbierto(true);
-                }}
-              >
-                <IconPencil />
-              </RowActionButton>
-              <RowActionButton
-                titulo={m.operativa ? 'Marcar fuera de servicio' : 'Marcar operativa'}
-                tono={m.operativa ? 'danger' : 'neutral'}
-                onClick={() => setCambiandoOperativa(m)}
-              >
-                {m.operativa ? <IconBan /> : <IconCheck />}
-              </RowActionButton>
-              <RowActionButton
-                titulo={m.activo ? 'Desactivar' : 'Activar'}
-                tono={m.activo ? 'danger' : 'neutral'}
-                onClick={() => setCambiandoEstado(m)}
-              >
-                {m.activo ? <IconBan /> : <IconCheck />}
-              </RowActionButton>
-            </>
-          )}
+          acciones={(m) =>
+            puedeEditar ? (
+              <>
+                <RowActionButton
+                  titulo="Editar"
+                  onClick={() => {
+                    setEditando(m);
+                    setModalAbierto(true);
+                  }}
+                >
+                  <IconPencil />
+                </RowActionButton>
+                <RowActionButton
+                  titulo={m.operativa ? 'Marcar fuera de servicio' : 'Marcar operativa'}
+                  tono={m.operativa ? 'danger' : 'neutral'}
+                  onClick={() => setCambiandoOperativa(m)}
+                >
+                  {m.operativa ? <IconBan /> : <IconCheck />}
+                </RowActionButton>
+                <RowActionButton
+                  titulo={m.activo ? 'Desactivar' : 'Activar'}
+                  tono={m.activo ? 'danger' : 'neutral'}
+                  onClick={() => setCambiandoEstado(m)}
+                >
+                  {m.activo ? <IconBan /> : <IconCheck />}
+                </RowActionButton>
+              </>
+            ) : null
+          }
         />
         <Pagination page={page} limit={limit} total={total} onPageChange={setPage} />
       </div>
