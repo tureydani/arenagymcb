@@ -19,6 +19,7 @@ import Meta from './meta';
 import Rutina from './rutina';
 import RutinaEjercicio from './rutinaEjercicio';
 import RegistroCumplimiento from './registroCumplimiento';
+import Notificacion from './notificacion';
 
 // Con Turbopack, este módulo puede re-ejecutarse en caliente sin que las
 // clases de Sequelize (mutables a nivel de módulo) se reinicien, así que
@@ -80,6 +81,10 @@ if (!RegistroCumplimiento.associations.ejercicio) {
   RutinaEjercicio.hasMany(RegistroCumplimiento, { foreignKey: 'id_rutina_ejercicio', as: 'cumplimientos' });
 }
 
+if (!Notificacion.associations.cliente) {
+  Notificacion.belongsTo(Cliente, { foreignKey: 'id_cliente', as: 'cliente' });
+}
+
 export {
   Personal,
   Cliente,
@@ -100,4 +105,5 @@ export {
   Rutina,
   RutinaEjercicio,
   RegistroCumplimiento,
+  Notificacion,
 };
