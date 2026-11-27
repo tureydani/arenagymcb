@@ -1,10 +1,10 @@
 import { NextResponse } from 'next/server';
 import { Op } from 'sequelize';
-import sequelize from '@/lib/db/sequelize';
-import { Rutina, RutinaEjercicio, Cliente, Personal } from '@/lib/db/models';
+import { Rutina, Cliente, Personal } from '@/lib/db/models';
 import { listarPaginado } from '@/lib/db/listarPaginado';
 import { verificarAuthPersonal, exigirPermiso } from '@/lib/auth/personalAuth';
 import { respuestaErrorDb } from '@/lib/db/errores';
+import { asignarRutina } from '@/lib/db/asignarRutina';
 
 export async function GET(request) {
   const payload = await verificarAuthPersonal(request);
@@ -47,7 +47,7 @@ export async function POST(request) {
   if (prohibido) return prohibido;
 
   const body = await request.json();
-  const { id_cliente, nombre, objetivo, fecha_inicio, ejercicios } = body;
+  const { id_cliente, nombre, objetivo, fecha_inicio, ejercicios, origen, id_propuesta } = body;
 
   if (!id_cliente || !nombre?.trim()) {
     return NextResponse.json({ error: 'El cliente y el nombre de la rutina son obligatorios' }, { status: 400 });
@@ -84,40 +84,19 @@ export async function POST(request) {
   }
 
   try {
-    const rutina = await sequelize.transaction(async (t) => {
-      const rutinaCreada = await Rutina.create(
-        {
-          id_cliente,
-          id_entrenador: payload.id_personal,
-          nombre,
-          objetivo: objetivo || null,
-          origen: 'MANUAL',
-          estado: 'ACTIVA',
-          ...(fecha_inicio && { fecha_inicio }),
-        },
-        { transaction: t }
-      );
-
-      await RutinaEjercicio.bulkCreate(
-        ejercicios.map((ej) => ({
-          id_rutina: rutinaCreada.id_rutina,
-          dia: ej.dia,
-          orden: ej.orden,
-          id_maquina: ej.id_maquina,
-          ejercicio: ej.ejercicio || null,
-          series: ej.series,
-          repeticiones: ej.repeticiones,
-          descanso_seg: ej.descanso_seg || null,
-          notas: ej.notas || null,
-        })),
-        { transaction: t }
-      );
-
-      return rutinaCreada;
+    const rutina = await asignarRutina({
+      id_cliente,
+      id_entrenador: payload.id_personal,
+      nombre,
+      objetivo,
+      fecha_inicio,
+      ejercicios,
+      origen: origen || 'MANUAL',
+      id_propuesta: id_propuesta || null,
     });
 
     return NextResponse.json(rutina, { status: 201 });
   } catch (err) {
-    return respuestaErrorDb(err, 'No se pudo crear la rutina (el cliente ya tiene una rutina activa)');
+    return respuestaErrorDb(err, 'No se pudo crear la rutina');
   }
 }
