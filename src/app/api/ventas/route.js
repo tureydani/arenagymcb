@@ -32,6 +32,10 @@ function validarLineaVenta(linea) {
   if (!CANALES_COBRO.includes(linea.canal_cobro)) {
     return 'Canal de cobro inválido';
   }
+  const centavos = Number(linea.monto) * 100;
+  if (Math.abs(centavos - Math.round(centavos)) > 1e-6) {
+    return 'Cada línea admite a lo sumo 2 decimales';
+  }
   return null;
 }
 

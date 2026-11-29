@@ -77,6 +77,51 @@ describe('POST /api/ventas — venta mixta', () => {
     } finally { await cerrarJornada(id_jornada, token); }
   });
 
+  it('rechaza una línea con monto <= 0, sin crear filas ni tocar stock', async () => {
+    const token = await tokenPara(['ADMIN'], ID_ADMIN);
+    const { id_jornada } = await abrirJornadaDePrueba(token, 0);
+    try {
+      const { id_producto } = await crearProductoDePrueba({ precio: 20, stock: 10 });
+      const res = await ventasPOST(reqBody('http://localhost/api/ventas', token, {
+        items: [{ id_producto, cantidad: 1 }],
+        lineas: [{ canal_cobro: 'EFECTIVO', monto: 0 }, { canal_cobro: 'QR', monto: 20 }],
+      }));
+      expect(res.status).toBe(400);
+      const producto = await Producto.findByPk(id_producto);
+      expect(producto!.get('stock')).toBe(10);
+    } finally { await cerrarJornada(id_jornada, token); }
+  });
+
+  it('rechaza una línea con canal_cobro inválido, sin crear filas ni tocar stock', async () => {
+    const token = await tokenPara(['ADMIN'], ID_ADMIN);
+    const { id_jornada } = await abrirJornadaDePrueba(token, 0);
+    try {
+      const { id_producto } = await crearProductoDePrueba({ precio: 20, stock: 10 });
+      const res = await ventasPOST(reqBody('http://localhost/api/ventas', token, {
+        items: [{ id_producto, cantidad: 1 }],
+        lineas: [{ canal_cobro: 'BITCOIN', monto: 10 }, { canal_cobro: 'QR', monto: 10 }],
+      }));
+      expect(res.status).toBe(400);
+      const producto = await Producto.findByPk(id_producto);
+      expect(producto!.get('stock')).toBe(10);
+    } finally { await cerrarJornada(id_jornada, token); }
+  });
+
+  it('rechaza una línea con más de 2 decimales, aunque la suma redondeada coincida con el total', async () => {
+    const token = await tokenPara(['ADMIN'], ID_ADMIN);
+    const { id_jornada } = await abrirJornadaDePrueba(token, 0);
+    try {
+      const { id_producto } = await crearProductoDePrueba({ precio: 10, stock: 10 });
+      const res = await ventasPOST(reqBody('http://localhost/api/ventas', token, {
+        items: [{ id_producto, cantidad: 2 }], // total = 20
+        lineas: [{ canal_cobro: 'EFECTIVO', monto: 10.005 }, { canal_cobro: 'QR', monto: 9.995 }],
+      }));
+      expect(res.status).toBe(400);
+      const producto = await Producto.findByPk(id_producto);
+      expect(producto!.get('stock')).toBe(10);
+    } finally { await cerrarJornada(id_jornada, token); }
+  });
+
   it('mantiene el camino legado (sin lineas) funcionando igual que hoy', async () => {
     const token = await tokenPara(['ADMIN'], ID_ADMIN);
     const { id_jornada } = await abrirJornadaDePrueba(token, 0);
