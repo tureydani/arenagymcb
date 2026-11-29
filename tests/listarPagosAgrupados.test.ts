@@ -1,14 +1,16 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, afterAll } from 'vitest';
 import { randomUUID } from 'crypto';
 import { listarPagosAgrupados } from '@/lib/db/listarPagosAgrupados';
 import { Pago } from '@/lib/db/models';
 import { tokenPara } from './helpers/auth';
 import { abrirJornadaDePrueba } from './helpers/jornada';
-import { crearRegistroDePrueba } from './helpers/registro';
+import { crearRegistroDePrueba, limpiarRegistrosDePrueba } from './helpers/registro';
 import { PATCH as cerrarPATCH } from '@/app/api/jornadas-caja/[id]/cerrar/route';
 import { GET as pagosGET } from '@/app/api/pagos/route';
 
 const ID_ADMIN = 2;
+
+afterAll(limpiarRegistrosDePrueba);
 
 type PagoAgrupadoTest = { lineas: unknown[]; monto_total: string; id_grupo_pago: string | null; anulado: boolean };
 

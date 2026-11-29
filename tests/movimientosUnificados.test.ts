@@ -1,9 +1,9 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, afterAll } from 'vitest';
 import { listarMovimientosUnificados } from '@/lib/db/movimientosUnificados';
 import { MovimientoCaja, Venta } from '@/lib/db/models';
 import { tokenPara } from './helpers/auth';
 import { abrirJornadaDePrueba } from './helpers/jornada';
-import { crearRegistroDePrueba } from './helpers/registro';
+import { crearRegistroDePrueba, limpiarRegistrosDePrueba } from './helpers/registro';
 import { POST as movimientosPOST } from '@/app/api/movimientos-caja/route';
 import { POST as pagosPOST } from '@/app/api/pagos/route';
 import { PATCH as anularPATCH } from '@/app/api/movimientos-caja/[id]/anular/route';
@@ -11,6 +11,8 @@ import { PATCH as cerrarPATCH } from '@/app/api/jornadas-caja/[id]/cerrar/route'
 import { GET as movimientosUnifGET } from '@/app/api/jornadas-caja/[id]/movimientos/route';
 
 const ID_ADMIN = 2;
+
+afterAll(limpiarRegistrosDePrueba);
 
 function reqBody(url: string, method: string, token: string, body: unknown) {
   return new Request(url, {
