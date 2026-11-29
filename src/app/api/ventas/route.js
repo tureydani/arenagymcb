@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { randomUUID } from 'crypto';
 import sequelize from '@/lib/db/sequelize';
 import { Venta, DetalleVenta, Producto, JornadaCaja } from '@/lib/db/models';
 import { listarVentasAgrupadas } from '@/lib/db/listarVentasAgrupadas';
@@ -24,15 +25,38 @@ export async function GET(request) {
   return NextResponse.json(resultado);
 }
 
+function validarLineaVenta(linea) {
+  if (!linea || !(Number(linea.monto) > 0)) {
+    return 'Cada línea necesita un monto mayor a 0';
+  }
+  if (!CANALES_COBRO.includes(linea.canal_cobro)) {
+    return 'Canal de cobro inválido';
+  }
+  return null;
+}
+
 export async function POST(request) {
   const payload = await verificarAuthPersonal(request);
   const prohibido = exigirPermiso(payload, 'ventas', 'crear');
   if (prohibido) return prohibido;
 
   const body = await request.json();
-  const { id_cliente, canal_cobro, items } = body;
+  const { id_cliente, canal_cobro, items, lineas } = body;
 
-  if (!CANALES_COBRO.includes(canal_cobro)) {
+  // Venta mixta: varias líneas {canal_cobro, monto} que comparten un mismo
+  // id_grupo_venta (ver arena_gym_schema.sql). La suma de las líneas debe
+  // igualar el total real de los productos, calculado en el servidor.
+  if (lineas !== undefined) {
+    if (!Array.isArray(lineas) || lineas.length < 2) {
+      return NextResponse.json({ error: 'Una venta mixta necesita al menos 2 líneas' }, { status: 400 });
+    }
+    for (const linea of lineas) {
+      const error = validarLineaVenta(linea);
+      if (error) {
+        return NextResponse.json({ error }, { status: 400 });
+      }
+    }
+  } else if (!CANALES_COBRO.includes(canal_cobro)) {
     return NextResponse.json({ error: 'Canal de cobro inválido' }, { status: 400 });
   }
   if (!Array.isArray(items) || items.length === 0) {
@@ -50,7 +74,7 @@ export async function POST(request) {
   }
 
   try {
-    const venta = await sequelize.transaction(async (t) => {
+    const resultado = await sequelize.transaction(async (t) => {
       let total = 0;
       const detallesAInsertar = [];
 
@@ -78,6 +102,38 @@ export async function POST(request) {
         });
       }
 
+      if (lineas !== undefined) {
+        const sumaLineas = lineas.reduce((acc, l) => acc + Number(l.monto), 0);
+        if (Math.round(sumaLineas * 100) !== Math.round(total * 100)) {
+          throw new ErrorValidacionLineas('La suma de las líneas no coincide con el total de los productos');
+        }
+
+        const idGrupoVenta = randomUUID();
+        const ventasCreadas = [];
+        for (const linea of lineas) {
+          const ventaCreada = await Venta.create(
+            {
+              id_jornada: jornadaAbierta.id_jornada,
+              id_cliente: id_cliente || null,
+              id_grupo_venta: idGrupoVenta,
+              canal_cobro: linea.canal_cobro,
+              total: linea.monto,
+              id_personal: payload.id_personal,
+              anulado: false,
+            },
+            { transaction: t }
+          );
+          ventasCreadas.push(ventaCreada);
+        }
+
+        await DetalleVenta.bulkCreate(
+          detallesAInsertar.map((d) => ({ ...d, id_venta: ventasCreadas[0].id_venta })),
+          { transaction: t }
+        );
+
+        return { id_grupo_venta: idGrupoVenta, ventas: ventasCreadas };
+      }
+
       const ventaCreada = await Venta.create(
         {
           id_jornada: jornadaAbierta.id_jornada,
@@ -98,8 +154,11 @@ export async function POST(request) {
       return ventaCreada;
     });
 
-    return NextResponse.json(venta, { status: 201 });
+    return NextResponse.json(resultado, { status: 201 });
   } catch (err) {
+    if (err instanceof ErrorValidacionLineas) {
+      return NextResponse.json({ error: err.message }, { status: 400 });
+    }
     if (err instanceof ErrorNegocio) {
       return NextResponse.json({ error: err.message }, { status: 409 });
     }
@@ -108,3 +167,4 @@ export async function POST(request) {
 }
 
 class ErrorNegocio extends Error {}
+class ErrorValidacionLineas extends Error {}
