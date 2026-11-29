@@ -6,17 +6,17 @@ const BASE_UNION = `
     SELECT m.id_movimiento AS id, 'MOVIMIENTO' AS origen, m.tipo AS tipo,
            m.categoria::text AS categoria, m.concepto AS concepto,
            NULL::text AS canal_cobro, m.monto AS monto, m.fecha_hora AS fecha_hora,
-           m.id_personal AS id_personal, NULL::uuid AS id_grupo_pago
+           m.id_personal AS id_personal, NULL::uuid AS id_grupo_pago, NULL::uuid AS id_grupo_venta
       FROM movimientos_caja m
      WHERE m.id_jornada = :idJornada AND NOT m.anulado
     UNION ALL
     SELECT p.id_pago, 'PAGO', 'INGRESO', 'MEMBRESIAS', 'Pago de membresía',
-           p.canal_cobro::text, p.monto, p.fecha_pago, p.id_personal, p.id_grupo_pago
+           p.canal_cobro::text, p.monto, p.fecha_pago, p.id_personal, p.id_grupo_pago, NULL::uuid
       FROM pagos p
      WHERE p.id_jornada = :idJornada AND NOT p.anulado
     UNION ALL
     SELECT v.id_venta, 'VENTA', 'INGRESO', 'VENTA_PRODUCTOS', 'Venta de productos',
-           v.canal_cobro::text, v.total, v.fecha_venta, v.id_personal, NULL::uuid
+           v.canal_cobro::text, v.total, v.fecha_venta, v.id_personal, NULL::uuid, v.id_grupo_venta
       FROM ventas v
      WHERE v.id_jornada = :idJornada AND NOT v.anulado
   )
@@ -75,6 +75,7 @@ export async function listarMovimientosUnificados(idJornada, { page, limit, tipo
       fecha_hora: f.fecha_hora,
       responsable: f.responsable,
       id_grupo_pago: f.id_grupo_pago,
+      id_grupo_venta: f.id_grupo_venta,
       anulable: true,
     })),
     total: Number(total),

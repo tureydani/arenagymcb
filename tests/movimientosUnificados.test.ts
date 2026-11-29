@@ -4,15 +4,22 @@ import { MovimientoCaja, Venta } from '@/lib/db/models';
 import { tokenPara } from './helpers/auth';
 import { abrirJornadaDePrueba } from './helpers/jornada';
 import { crearRegistroDePrueba, limpiarRegistrosDePrueba } from './helpers/registro';
+import { crearProductoDePrueba, limpiarProductosDePrueba } from './helpers/producto';
+import { registrarIdsVentaDePrueba, limpiarVentasDePrueba } from './helpers/venta';
 import { POST as movimientosPOST } from '@/app/api/movimientos-caja/route';
 import { POST as pagosPOST } from '@/app/api/pagos/route';
+import { POST as ventasPOST } from '@/app/api/ventas/route';
 import { PATCH as anularPATCH } from '@/app/api/movimientos-caja/[id]/anular/route';
 import { PATCH as cerrarPATCH } from '@/app/api/jornadas-caja/[id]/cerrar/route';
 import { GET as movimientosUnifGET } from '@/app/api/jornadas-caja/[id]/movimientos/route';
 
 const ID_ADMIN = 2;
 
-afterAll(limpiarRegistrosDePrueba);
+afterAll(async () => {
+  await limpiarRegistrosDePrueba();
+  await limpiarVentasDePrueba();
+  await limpiarProductosDePrueba();
+});
 
 function reqBody(url: string, method: string, token: string, body: unknown) {
   return new Request(url, {
@@ -183,6 +190,30 @@ describe('listarMovimientosUnificados', () => {
       await cerrarJornada(id_jornada, token);
     }
   });
+
+  it('expone id_grupo_venta en las filas VENTA para que la pantalla de Caja pueda advertir una venta mixta', async () => {
+    const token = await tokenPara(['ADMIN'], ID_ADMIN);
+    const { id_jornada } = await abrirJornadaDePrueba(token, 0);
+    try {
+      const { id_producto } = await crearProductoDePrueba({ precio: 10, stock: 10 });
+      const mixta = await (await ventasPOST(reqBody('http://localhost/api/ventas', 'POST', token, {
+        items: [{ id_producto, cantidad: 1 }],
+        lineas: [{ canal_cobro: 'EFECTIVO', monto: 6 }, { canal_cobro: 'QR', monto: 4 }],
+      }))).json();
+      registrarIdsVentaDePrueba(mixta.ventas.map((v: { id_venta: number }) => v.id_venta));
+      const simple = await (await ventasPOST(reqBody('http://localhost/api/ventas', 'POST', token, { items: [{ id_producto, cantidad: 1 }], canal_cobro: 'TARJETA' }))).json();
+      registrarIdsVentaDePrueba([simple.id_venta]);
+
+      const resultado = await listarMovimientosUnificados(id_jornada, {});
+      const filaMixta = resultado.data.find((f: { origen: string; id: number }) => f.origen === 'VENTA' && f.id === mixta.ventas[0].id_venta) as { id_grupo_venta: string | null } | undefined;
+      const filaSimple = resultado.data.find((f: { origen: string; id: number }) => f.origen === 'VENTA' && f.id === simple.id_venta) as { id_grupo_venta: string | null } | undefined;
+
+      expect(filaMixta?.id_grupo_venta).toBe(mixta.id_grupo_venta);
+      expect(filaSimple?.id_grupo_venta).toBeNull();
+    } finally {
+      await cerrarJornada(id_jornada, token);
+    }
+  }, 15000);
 });
 
 describe('GET /api/jornadas-caja/[id]/movimientos (route)', () => {
