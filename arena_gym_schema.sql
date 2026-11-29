@@ -210,8 +210,9 @@ CREATE TABLE ventas (
   id_venta         INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   id_jornada       INTEGER NOT NULL REFERENCES jornadas_caja(id_jornada),
   id_cliente       INTEGER REFERENCES clientes(id_cliente),       -- opcional (venta al paso)
+  id_grupo_venta   UUID,                                          -- agrupa varias filas de una venta mixta (varios canal_cobro); NULL si no es mixta
   canal_cobro      d_canal_cobro NOT NULL,
-  total            NUMERIC(10,2) NOT NULL CHECK (total > 0),      -- = SUM(detalle_ventas.subtotal), lo calcula la API
+  total            NUMERIC(10,2) NOT NULL CHECK (total > 0),      -- = SUM(detalle_ventas.subtotal) para una venta sin grupo o para la fila primaria de un id_grupo_venta; en las demás filas del grupo es el monto de esa línea de cobro, lo calcula la API
   fecha_venta      TIMESTAMPTZ NOT NULL DEFAULT now(),
   id_personal      INTEGER NOT NULL REFERENCES personal(id_personal),
   anulado          BOOLEAN NOT NULL DEFAULT FALSE,
