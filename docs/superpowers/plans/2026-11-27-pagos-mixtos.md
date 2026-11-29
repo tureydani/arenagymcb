@@ -1,6 +1,14 @@
 # Pagos Mixtos Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+>
+> **Estado (2026-11-29):** Las 4 tareas (listado agrupado, creación mixta,
+> anulación en cascada con bloqueo de filas, UI de Pagos) ya estaban
+> implementadas y commiteadas en la rama `worktree-pagos-mixtos`, generada
+> en una sesión anterior. Esta sesión mergeó esa rama a `main` (commit
+> `f515f6b`), resolvió el conflicto con el RBAC agregado después en main
+> (`d502924`) y ajustó un test que asumía "sin restricción de rol" en
+> `GET /api/pagos`. Suite completa: 28 archivos / 124 tests, verde.
 
 **Goal:** Let a cashier split a membership payment across several `canal_cobro` lines (e.g. 100 Bs efectivo + 50 Bs tarjeta) as one logical "pago mixto", stored as several `pagos` rows sharing `id_grupo_pago`, listed/paginated as a single operation, and anulado as a single operation.
 
@@ -45,7 +53,7 @@
 - Produces: `crearRegistroDePrueba(idPersonal: number) => Promise<{ id_registro: number }>` in `tests/helpers/registro.ts` (creates a `Cliente`, a `Membresia`, and a `RegistroMembresia` directly via the Sequelize models, mirroring how `tests/movimientosUnificados.test.ts` creates a `Venta` directly rather than going through an API route).
 - Consumes: `tests/helpers/auth.ts#tokenPara`, `tests/helpers/jornada.ts#abrirJornadaDePrueba` (existing).
 
-- [ ] **Step 1: Write `crearRegistroDePrueba`**
+- [x] **Step 1: Write `crearRegistroDePrueba`**
 
 ```ts
 // tests/helpers/registro.ts
@@ -63,7 +71,7 @@ export async function crearRegistroDePrueba(idPersonal: number): Promise<{ id_re
 }
 ```
 
-- [ ] **Step 2: Write the failing tests for `listarPagosAgrupados`**
+- [x] **Step 2: Write the failing tests for `listarPagosAgrupados`**
 
 ```ts
 // tests/listarPagosAgrupados.test.ts
@@ -155,12 +163,12 @@ describe('listarPagosAgrupados', () => {
 });
 ```
 
-- [ ] **Step 3: Run the tests to verify they fail**
+- [x] **Step 3: Run the tests to verify they fail**
 
 Run: `npx vitest run tests/listarPagosAgrupados.test.ts`
 Expected: FAIL — `Cannot find module '@/lib/db/listarPagosAgrupados'` (and `./helpers/registro`).
 
-- [ ] **Step 4: Implement `listarPagosAgrupados` in `src/lib/db/listarPagosAgrupados.js`**
+- [x] **Step 4: Implement `listarPagosAgrupados` in `src/lib/db/listarPagosAgrupados.js`**
 
 Follow the exact structure of `src/lib/db/movimientosUnificados.js`: a `BASE_CTE` template string reused by both the page query and the count query, named replacements, `QueryTypes.SELECT`.
 
@@ -212,16 +220,16 @@ export async function listarPagosAgrupados({ page, limit, q, idJornada } = {}) {
 
 The `ORDER BY fecha_pago DESC, grupo_key` tiebreaker makes the order deterministic when two groups share the exact same `fecha_pago` (mirrors how `tests/movimientosUnificados.test.ts` needed a deterministic order for same-timestamp rows).
 
-- [ ] **Step 5: Run the tests to verify they pass**
+- [x] **Step 5: Run the tests to verify they pass**
 
 Run: `npx vitest run tests/listarPagosAgrupados.test.ts`
 Expected: PASS (3 tests).
 
-- [ ] **Step 6: Wire `GET /api/pagos` to the new helper**
+- [x] **Step 6: Wire `GET /api/pagos` to the new helper**
 
 In `src/app/api/pagos/route.js`, replace the `listarPaginado(Pago, {...})` call in `GET` with `listarPagosAgrupados({ page: searchParams.get('page'), limit: searchParams.get('limit'), q, idJornada })`. Drop now-unused `Op`, `listarPaginado`, and the `include`/`RegistroMembresia`/`Cliente`/`Membresia` imports from the `GET` handler's concerns (keep whatever `POST` still needs — `Pago`, `RegistroMembresia`, `JornadaCaja`, `CANALES_COBRO`). Keep the existing `exigirPermiso(payload, 'pagos', 'ver')` check exactly where it is.
 
-- [ ] **Step 7: Write a route-level regression test for permisos, appended to the same test file**
+- [x] **Step 7: Write a route-level regression test for permisos, appended to the same test file**
 
 ```ts
 // append to tests/listarPagosAgrupados.test.ts
@@ -236,12 +244,12 @@ describe('GET /api/pagos (route)', () => {
 });
 ```
 
-- [ ] **Step 8: Run the full test file to verify it passes**
+- [x] **Step 8: Run the full test file to verify it passes**
 
 Run: `npx vitest run tests/listarPagosAgrupados.test.ts`
 Expected: PASS (4 tests).
 
-- [ ] **Step 9: Commit**
+- [x] **Step 9: Commit**
 
 ```bash
 git add src/lib/db/listarPagosAgrupados.js src/app/api/pagos/route.js tests/listarPagosAgrupados.test.ts tests/helpers/registro.ts
@@ -260,7 +268,7 @@ git commit -m "feat: group pagos by id_grupo_pago in the listing, paginated in S
 - Consumes: `CANALES_COBRO` (`@/lib/canalesCobro`), `sequelize` (`@/lib/db/sequelize`), existing `Pago`/`RegistroMembresia`/`JornadaCaja` models.
 - Produces: `POST /api/pagos` — legacy body `{ id_registro, monto, canal_cobro, observaciones? }` still returns `201` with a single `Pago` row, unchanged. New body `{ id_registro, lineas: [{ canal_cobro, monto }, ...], observaciones? }` (≥2 líneas) returns `201` with `{ id_grupo_pago: string, pagos: Pago[] }`.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```ts
 // tests/pagos.test.ts
@@ -341,21 +349,21 @@ describe('POST /api/pagos — pago mixto', () => {
 });
 ```
 
-- [ ] **Step 2: Run the tests to verify they fail**
+- [x] **Step 2: Run the tests to verify they fail**
 
 Run: `npx vitest run tests/pagos.test.ts`
 Expected: FAIL (current handler ignores `lineas` and tries to create a single `Pago` with `monto: undefined`, tripping the existing presence check with a 400 for the wrong reason, or creating a bad row).
 
-- [ ] **Step 3: Implement the mixed branch in `POST` of `src/app/api/pagos/route.js`**
+- [x] **Step 3: Implement the mixed branch in `POST` of `src/app/api/pagos/route.js`**
 
 Add `import { randomUUID } from 'crypto';` and `import sequelize from '@/lib/db/sequelize';`. Destructure `const { id_registro, monto, canal_cobro, observaciones, lineas } = body;`. Branch immediately: if `lineas !== undefined`, validate `Array.isArray(lineas) && lineas.length >= 2` (400 "Un pago mixto necesita al menos 2 líneas" otherwise), then validate each línea's `canal_cobro`/`monto` with the exact same rules as the legacy single check (400 on the first failure found, before any row is created). Otherwise keep the current legacy single-value validation byte-for-byte. Look up `registro`/`jornadaAbierta` once, after validation, before branching on how to create (same checks, same error messages/status codes as today). For the mixed branch, generate `const idGrupoPago = randomUUID()` and, inside `await sequelize.transaction(async (t) => { ... })`, call `Pago.bulkCreate(lineas.map((l) => ({ id_registro, id_jornada: jornadaAbierta.id_jornada, id_grupo_pago: idGrupoPago, monto: l.monto, canal_cobro: l.canal_cobro, id_personal: payload.id_personal, observaciones: observaciones || null, anulado: false })), { transaction: t, returning: true })`; return `NextResponse.json({ id_grupo_pago: idGrupoPago, pagos }, { status: 201 })`. Keep the legacy branch's `Pago.create(...)` and its `201` response exactly as today.
 
-- [ ] **Step 4: Run the tests to verify they pass**
+- [x] **Step 4: Run the tests to verify they pass**
 
 Run: `npx vitest run tests/pagos.test.ts`
 Expected: PASS (4 tests).
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add src/app/api/pagos/route.js tests/pagos.test.ts
@@ -374,7 +382,7 @@ git commit -m "feat: accept a lineas array for mixed payments in POST /api/pagos
 - Consumes: the mixed-creation response from Task 2 (`POST /api/pagos` with `lineas`) to seed a group to anular.
 - Produces: `PATCH /api/pagos/:id/anular` — for a single-line pago, same observable behavior as today (`200` with one updated `Pago`, `404` if missing/already anulado); for a line belonging to a group, `200` with `{ id_grupo_pago, pagos: Pago[] }` (every line of that group, now anulado), `404` if the group was already anulado (including by a concurrent request that won the race).
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```ts
 // append to tests/pagos.test.ts
@@ -472,12 +480,12 @@ describe('PATCH /api/pagos/[id]/anular — pago mixto', () => {
 });
 ```
 
-- [ ] **Step 2: Run the tests to verify they fail**
+- [x] **Step 2: Run the tests to verify they fail**
 
 Run: `npx vitest run tests/pagos.test.ts`
 Expected: FAIL — only the first línea gets anulado on the cascade test; the concurrency test may also fail (both could currently 200, or the second could 500 on the `anulado` check racing the read-then-write in the current unlocked code).
 
-- [ ] **Step 3: Implement the locked cascade in `PATCH` of `src/app/api/pagos/[id]/anular/route.js`**
+- [x] **Step 3: Implement the locked cascade in `PATCH` of `src/app/api/pagos/[id]/anular/route.js`**
 
 Add `import sequelize from '@/lib/db/sequelize';`. Replace the body with: load `const pagoExistente = await Pago.findByPk(id);` and 404 if missing (drop the old `pago.anulado` short-circuit here — that check now happens after the lock, inside the transaction, so a race can't slip through it). Build `datosAnulacion` from `motivo`/`payload.id_personal`/`new Date()` once, same fields as today. Define a local `class ErrorNegocio extends Error {}` (same pattern as `src/app/api/ventas/route.js`). Then:
 
@@ -510,17 +518,17 @@ try {
 
 The `FOR UPDATE` lock (`lock: t.LOCK.UPDATE`) is what makes the concurrency test pass: the second transaction blocks on the lock until the first commits, then re-reads `anulado` and finds it already `true`, so it throws and 404s instead of re-applying `datosAnulacion`.
 
-- [ ] **Step 4: Run the tests to verify they pass**
+- [x] **Step 4: Run the tests to verify they pass**
 
 Run: `npx vitest run tests/pagos.test.ts`
 Expected: PASS (all tests in the file, Tasks 2 + 3 combined). If the concurrency test is flaky (both requests occasionally returning 200), re-run it 3 times in a row to confirm the lock is actually serializing — a flake here means the `where` clause or the lock isn't scoped correctly and needs systematic-debugging, not a retry-until-green.
 
-- [ ] **Step 5: Run the whole suite to check for regressions**
+- [x] **Step 5: Run the whole suite to check for regressions**
 
 Run: `npm test`
 Expected: PASS (no existing test touches `pagos`, so this should be purely additive).
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add src/app/api/pagos/[id]/anular/route.js tests/pagos.test.ts
@@ -537,7 +545,7 @@ git commit -m "feat: cascade anulación to every línea of a pago mixto's group,
 **Interfaces:**
 - Consumes: `GET /api/pagos` response shape from Task 1 (`PagoAgrupado[]`), `POST /api/pagos` mixed body from Task 2, `PATCH /api/pagos/:id/anular` cascade from Task 3.
 
-- [ ] **Step 1: Replace the `Pago` type with the grouped shape**
+- [x] **Step 1: Replace the `Pago` type with the grouped shape**
 
 ```ts
 type LineaPago = { id_pago: number; canal_cobro: string; monto: string; anulado: boolean; observaciones: string | null };
@@ -553,7 +561,7 @@ type PagoAgrupado = {
 ```
 Update `useCrudResource<Pago>('pagos')` to `useCrudResource<PagoAgrupado>('pagos')`, and `idKey={(p) => p.id_pago}` in `DataTable` to `idKey={(p) => p.grupo_key}`.
 
-- [ ] **Step 2: Add mixed-mode state and reset it with the modal**
+- [x] **Step 2: Add mixed-mode state and reset it with the modal**
 
 ```ts
 const [esMixto, setEsMixto] = useState(false);
@@ -561,23 +569,23 @@ const [lineasMixtas, setLineasMixtas] = useState<{ canal_cobro: string; monto: s
 ```
 Reset both (`setEsMixto(false)`, `setLineasMixtas([...the two empty lines...])`) wherever the modal is opened (`setModalAbierto(true)` in the `+ Registrar pago` button) and on successful submit.
 
-- [ ] **Step 3: Branch `handleSubmit` on `esMixto`**
+- [x] **Step 3: Branch `handleSubmit` on `esMixto`**
 
 When `esMixto` is true, build `lineas: lineasMixtas.map((l) => ({ canal_cobro: l.canal_cobro, monto: l.monto }))` and call `crear({ id_registro, lineas, observaciones })` instead of the legacy `{ monto, canal_cobro, observaciones }` payload; keep the legacy branch exactly as it is today. Validate client-side (each línea has a non-empty `canal_cobro` and a `monto > 0`) before calling `crear`, showing the existing `mostrar(mensajeError(err), 'error')` toast path on failure — this is advisory only, the backend from Task 2 is what actually enforces it.
 
-- [ ] **Step 4: Add the checkbox + dynamic lines UI to the "Registrar pago" modal**
+- [x] **Step 4: Add the checkbox + dynamic lines UI to the "Registrar pago" modal**
 
 Add a checkbox "Pago mixto" right after the inscripción `FormField`. When unchecked, render the existing monto/canal `FormField`s unchanged. When checked, render `lineasMixtas.map(...)` — one row per línea with a `canal_cobro` select (`CANALES_COBRO` options, same as today) and a `monto` number input, each updating `lineasMixtas` via `setLineasMixtas` (map + replace at index), plus a "Quitar" button (styled like the table's `RowActionButton` danger variant) disabled when `lineasMixtas.length <= 2`, a "+ Agregar línea" `Button` (`variante="secondary"`) that appends `{ canal_cobro: '', monto: '' }`, and a running total line (`Bs {lineasMixtas.reduce((acc, l) => acc + (Number(l.monto) || 0), 0).toFixed(2)}`).
 
-- [ ] **Step 5: Render grouped rows in the table with an expandable breakdown**
+- [x] **Step 5: Render grouped rows in the table with an expandable breakdown**
 
 Add local state `const [expandidos, setExpandidos] = useState<Set<string>>(new Set());` with a toggle helper that adds/removes `p.grupo_key`. In the `canal` column's `render`, if `p.lineas.length === 1` show `p.lineas[0].canal_cobro` unchanged; otherwise render a button showing `Mixto ▾`/`Mixto ▸` (toggling `expandidos`) and, when expanded, a small stacked list below it of `${l.canal_cobro}: ${Number(l.monto).toFixed(2)}` per línea (inside the same table cell — no change to `DataTable`). Change the `monto` column to read `Number(p.monto_total).toFixed(2)` and the `estado`/anular-button logic to read `p.anulado`.
 
-- [ ] **Step 6: Update the anular flow and its confirm dialog for groups**
+- [x] **Step 6: Update the anular flow and its confirm dialog for groups**
 
 `anulando` becomes a `PagoAgrupado`. `anular(motivo)` calls `cerrar(anulando.lineas[0].id_pago, { motivo })` (backend cascades from any línea id, per Task 3). In the `ConfirmDialog`, when `anulando.lineas.length > 1`, adjust `descripcion` to mention it will anular all `anulando.lineas.length` líneas of the mixed payment (total `Bs {Number(anulando.monto_total).toFixed(2)}`); otherwise keep today's wording (one pago, its monto).
 
-- [ ] **Step 7: Manual verification in the browser (no component-test infra exists in this repo)**
+- [x] **Step 7: Manual verification in the browser (no component-test infra exists in this repo)**
 
 Run: `npm run dev`, open `/dashboard/pagos` as ADMIN or RECEPCION. Verify:
 - A normal (unchecked) payment still saves and lists exactly as before.
@@ -585,7 +593,7 @@ Run: `npm run dev`, open `/dashboard/pagos` as ADMIN or RECEPCION. Verify:
 - Submitting a mixed payment shows one row in the table with the "Mixto" badge and the correct total; clicking it expands the per-channel breakdown.
 - Anulando a mixed row's único botón anula toda la fila (recarga y ya no aparece como vigente); anulando un pago simple sigue funcionando igual que antes.
 
-- [ ] **Step 8: Commit**
+- [x] **Step 8: Commit**
 
 ```bash
 git add src/app/dashboard/pagos/PageClient.tsx
