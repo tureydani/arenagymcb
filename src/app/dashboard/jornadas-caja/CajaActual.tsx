@@ -45,6 +45,9 @@ type FilaMovimiento = {
   monto: string;
   fecha_hora: string;
   responsable: string;
+  // Solo las filas PAGO de un pago mixto lo traen (ver pagos.id_grupo_pago);
+  // anularlas anula TODAS las líneas del grupo, no solo esta fila.
+  id_grupo_pago: string | null;
   anulable: boolean;
 };
 
@@ -436,7 +439,11 @@ export default function CajaActual() {
       {anulando && (
         <ConfirmDialog
           titulo="Anular"
-          descripcion={`Vas a anular "${anulando.concepto}" (Bs ${Number(anulando.monto).toFixed(2)}). Esta acción queda registrada en auditoría.`}
+          descripcion={
+            anulando.id_grupo_pago
+              ? `Vas a anular "${anulando.concepto}" (Bs ${Number(anulando.monto).toFixed(2)}). Este pago es mixto: se anularán también sus otras líneas en otros canales de cobro. Esta acción queda registrada en auditoría.`
+              : `Vas a anular "${anulando.concepto}" (Bs ${Number(anulando.monto).toFixed(2)}). Esta acción queda registrada en auditoría.`
+          }
           pedirMotivo
           onConfirm={anularMovimiento}
           onClose={() => setAnulando(null)}

@@ -1,10 +1,11 @@
 import { NextResponse } from 'next/server';
-import { Op } from 'sequelize';
-import { Pago, RegistroMembresia, Cliente, Membresia, JornadaCaja } from '@/lib/db/models';
-import { listarPaginado } from '@/lib/db/listarPaginado';
+import { randomUUID } from 'crypto';
+import { Pago, RegistroMembresia, JornadaCaja } from '@/lib/db/models';
+import { listarPagosAgrupados } from '@/lib/db/listarPagosAgrupados';
 import { verificarAuthPersonal, exigirPermiso } from '@/lib/auth/personalAuth';
 import { respuestaErrorDb } from '@/lib/db/errores';
 import { CANALES_COBRO } from '@/lib/canalesCobro';
+import sequelize from '@/lib/db/sequelize';
 
 export async function GET(request) {
   const payload = await verificarAuthPersonal(request);
@@ -15,39 +16,23 @@ export async function GET(request) {
   const q = searchParams.get('q');
   const idJornada = searchParams.get('id_jornada');
 
-  const resultado = await listarPaginado(Pago, {
+  const resultado = await listarPagosAgrupados({
     page: searchParams.get('page'),
     limit: searchParams.get('limit'),
-    where: idJornada ? { id_jornada: idJornada } : {},
-    order: [['fecha_pago', 'DESC']],
-    include: [
-      {
-        model: RegistroMembresia,
-        as: 'registro',
-        attributes: ['id_registro', 'id_cliente', 'id_membresia'],
-        required: !!q,
-        include: [
-          {
-            model: Cliente,
-            as: 'cliente',
-            attributes: ['nombre', 'apellido', 'telefono'],
-            required: !!q,
-            where: q
-              ? {
-                  [Op.or]: [
-                    { nombre: { [Op.iLike]: `%${q}%` } },
-                    { apellido: { [Op.iLike]: `%${q}%` } },
-                    { telefono: { [Op.iLike]: `%${q}%` } },
-                  ],
-                }
-              : undefined,
-          },
-          { model: Membresia, as: 'membresia', attributes: ['nombre'] },
-        ],
-      },
-    ],
+    q,
+    idJornada,
   });
   return NextResponse.json(resultado);
+}
+
+function validarLinea(linea) {
+  if (!linea || !(Number(linea.monto) > 0)) {
+    return 'Cada línea necesita un monto mayor a 0';
+  }
+  if (!CANALES_COBRO.includes(linea.canal_cobro)) {
+    return 'Canal de cobro inválido';
+  }
+  return null;
 }
 
 export async function POST(request) {
@@ -56,16 +41,35 @@ export async function POST(request) {
   if (prohibido) return prohibido;
 
   const body = await request.json();
-  const { id_registro, monto, canal_cobro, observaciones } = body;
+  const { id_registro, monto, canal_cobro, observaciones, lineas } = body;
 
-  if (!id_registro || monto === undefined || monto === null) {
-    return NextResponse.json({ error: 'La inscripción y el monto son obligatorios' }, { status: 400 });
+  if (!id_registro) {
+    return NextResponse.json({ error: 'La inscripción es obligatoria' }, { status: 400 });
   }
-  if (Number(monto) <= 0) {
-    return NextResponse.json({ error: 'El monto debe ser mayor a 0' }, { status: 400 });
-  }
-  if (!CANALES_COBRO.includes(canal_cobro)) {
-    return NextResponse.json({ error: 'Canal de cobro inválido' }, { status: 400 });
+
+  // Pago mixto: varias líneas {canal_cobro, monto} que comparten un mismo
+  // id_grupo_pago (ver arena_gym_schema.sql). El total nunca se recibe del
+  // frontend: se valida y se suma línea por línea en el servidor.
+  if (lineas !== undefined) {
+    if (!Array.isArray(lineas) || lineas.length < 2) {
+      return NextResponse.json({ error: 'Un pago mixto necesita al menos 2 líneas' }, { status: 400 });
+    }
+    for (const linea of lineas) {
+      const error = validarLinea(linea);
+      if (error) {
+        return NextResponse.json({ error }, { status: 400 });
+      }
+    }
+  } else {
+    if (monto === undefined || monto === null) {
+      return NextResponse.json({ error: 'El monto es obligatorio' }, { status: 400 });
+    }
+    if (!(Number(monto) > 0)) {
+      return NextResponse.json({ error: 'El monto debe ser mayor a 0' }, { status: 400 });
+    }
+    if (!CANALES_COBRO.includes(canal_cobro)) {
+      return NextResponse.json({ error: 'Canal de cobro inválido' }, { status: 400 });
+    }
   }
 
   const registro = await RegistroMembresia.findByPk(id_registro);
@@ -79,6 +83,26 @@ export async function POST(request) {
   }
 
   try {
+    if (lineas !== undefined) {
+      const idGrupoPago = randomUUID();
+      const pagos = await sequelize.transaction(async (t) =>
+        Pago.bulkCreate(
+          lineas.map((linea) => ({
+            id_registro,
+            id_jornada: jornadaAbierta.id_jornada,
+            id_grupo_pago: idGrupoPago,
+            monto: linea.monto,
+            canal_cobro: linea.canal_cobro,
+            id_personal: payload.id_personal,
+            observaciones: observaciones || null,
+            anulado: false,
+          })),
+          { transaction: t, returning: true }
+        )
+      );
+      return NextResponse.json({ id_grupo_pago: idGrupoPago, pagos }, { status: 201 });
+    }
+
     const pago = await Pago.create({
       id_registro,
       id_jornada: jornadaAbierta.id_jornada,
