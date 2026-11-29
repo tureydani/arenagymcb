@@ -1,8 +1,7 @@
 import { NextResponse } from 'next/server';
-import { Op } from 'sequelize';
 import sequelize from '@/lib/db/sequelize';
-import { Venta, DetalleVenta, Producto, Cliente, JornadaCaja } from '@/lib/db/models';
-import { listarPaginado } from '@/lib/db/listarPaginado';
+import { Venta, DetalleVenta, Producto, JornadaCaja } from '@/lib/db/models';
+import { listarVentasAgrupadas } from '@/lib/db/listarVentasAgrupadas';
 import { verificarAuthPersonal, exigirPermiso } from '@/lib/auth/personalAuth';
 import { respuestaErrorDb } from '@/lib/db/errores';
 import { CANALES_COBRO } from '@/lib/canalesCobro';
@@ -16,27 +15,11 @@ export async function GET(request) {
   const q = searchParams.get('q');
   const idJornada = searchParams.get('id_jornada');
 
-  const resultado = await listarPaginado(Venta, {
+  const resultado = await listarVentasAgrupadas({
     page: searchParams.get('page'),
     limit: searchParams.get('limit'),
-    where: idJornada ? { id_jornada: idJornada } : {},
-    order: [['fecha_venta', 'DESC']],
-    include: [
-      {
-        model: Cliente,
-        as: 'cliente',
-        attributes: ['nombre', 'apellido', 'telefono'],
-        required: !!q,
-        where: q
-          ? {
-              [Op.or]: [
-                { nombre: { [Op.iLike]: `%${q}%` } },
-                { apellido: { [Op.iLike]: `%${q}%` } },
-              ],
-            }
-          : undefined,
-      },
-    ],
+    q,
+    idJornada,
   });
   return NextResponse.json(resultado);
 }
