@@ -311,10 +311,7 @@ describe('PATCH /api/pagos/[id]/anular — pago mixto', () => {
     }
   });
 
-  // Regla de autorización actual de esta ruta: exigirRol(['ADMIN']) (no hay
-  // permisos.js en esta base — ver ledger Task 1). RECEPCION no es ADMIN,
-  // así que debe seguir recibiendo 403, igual que antes de este cambio.
-  it('403 para RECEPCION (exigirRol admite solo ADMIN)', async () => {
+  it('200 para RECEPCION (ahora puede anular pagos)', async () => {
     const token = await tokenPara(['ADMIN'], ID_ADMIN);
     const { id_jornada } = await abrirJornadaDePrueba(token, 0);
     try {
@@ -326,7 +323,7 @@ describe('PATCH /api/pagos/[id]/anular — pago mixto', () => {
       const res = await anularPATCH(reqPatch(`http://localhost/api/pagos/${creado.id_pago}/anular`, tokenRecepcion, { motivo: 'test' }), {
         params: Promise.resolve({ id: String(creado.id_pago) }),
       });
-      expect(res.status).toBe(403);
+      expect(res.status).toBe(200);
     } finally {
       await cerrarJornada(id_jornada, token);
     }

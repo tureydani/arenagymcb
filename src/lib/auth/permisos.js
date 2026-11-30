@@ -19,10 +19,10 @@ export const PERMISOS = {
   },
   personal: { ver: [ADMIN], crear: [ADMIN], editar: [ADMIN] },
   membresias: { ver: [ADMIN, RECEPCION], crear: [ADMIN], editar: [ADMIN] },
-  inscripciones: { ver: [ADMIN, RECEPCION], crear: [ADMIN, RECEPCION], anular: [ADMIN] },
+  inscripciones: { ver: [ADMIN, RECEPCION], crear: [ADMIN, RECEPCION], anular: [ADMIN, RECEPCION] },
   caja: { ver: [ADMIN, RECEPCION], crear: [ADMIN, RECEPCION], cerrar: [ADMIN, RECEPCION], anular: [ADMIN] },
-  pagos: { ver: [ADMIN, RECEPCION], crear: [ADMIN, RECEPCION], anular: [ADMIN] },
-  ventas: { ver: [ADMIN, RECEPCION], crear: [ADMIN, RECEPCION], anular: [ADMIN] },
+  pagos: { ver: [ADMIN, RECEPCION], crear: [ADMIN, RECEPCION], anular: [ADMIN, RECEPCION] },
+  ventas: { ver: [ADMIN, RECEPCION], crear: [ADMIN, RECEPCION], anular: [ADMIN, RECEPCION] },
   asistencias: { ver: [ADMIN, RECEPCION, ENTRENADOR], crear: [ADMIN, RECEPCION], anular: [ADMIN] },
   evaluaciones: { ver: [ADMIN, ENTRENADOR], crear: [ADMIN, ENTRENADOR] },
   metas: { ver: [ADMIN, ENTRENADOR], crear: [ADMIN, ENTRENADOR], editar: [ADMIN, ENTRENADOR] },
@@ -30,6 +30,7 @@ export const PERMISOS = {
   cumplimiento: { ver: [ADMIN, ENTRENADOR], crear: [ADMIN, ENTRENADOR], editar: [ADMIN, ENTRENADOR] },
   productos: { ver: [ADMIN, RECEPCION], crear: [ADMIN], editar: [ADMIN] },
   maquinas: { ver: [ADMIN, ENTRENADOR], crear: [ADMIN], editar: [ADMIN] },
+  auditoria: { ver: [ADMIN, RECEPCION] },
 };
 
 export function tienePermiso(roles, modulo, accion) {
@@ -55,6 +56,7 @@ const MODULO_POR_RUTA = [
   { prefijo: '/dashboard/cumplimiento', modulo: 'cumplimiento' },
   { prefijo: '/dashboard/productos', modulo: 'productos' },
   { prefijo: '/dashboard/maquinas', modulo: 'maquinas' },
+  { prefijo: '/dashboard/auditoria', modulo: 'auditoria' },
 ];
 
 export function moduloDeRuta(pathname) {
@@ -84,6 +86,7 @@ export const SIDEBAR_POR_ROL = {
         { href: '/dashboard/pagos', label: 'Pagos' },
         { href: '/dashboard/ventas', label: 'Ventas' },
         { href: '/dashboard/productos', label: 'Productos' },
+        { href: '/dashboard/auditoria', label: 'Auditoría' },
       ],
     },
     {
@@ -116,6 +119,7 @@ export const SIDEBAR_POR_ROL = {
         { href: '/dashboard/pagos', label: 'Pagos' },
         { href: '/dashboard/ventas', label: 'Ventas' },
         { href: '/dashboard/productos', label: 'Productos' },
+        { href: '/dashboard/auditoria', label: 'Auditoría' },
       ],
     },
   ],
