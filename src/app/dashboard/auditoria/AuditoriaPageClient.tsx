@@ -135,7 +135,7 @@ export default function AuditoriaPageClient() {
       header: 'Tipo',
       render: (f) =>
         `${ENTIDADES_AUDITORIA[f.entidad as keyof typeof ENTIDADES_AUDITORIA] ?? f.entidad}${
-          f.detalle.length > 1 ? ' (2 líneas)' : ''
+          f.detalle.length > 1 ? ` (${f.detalle.length} líneas)` : ''
         }`,
     },
     { key: 'motivo', header: 'Motivo', render: (f) => f.motivo ?? '—' },
