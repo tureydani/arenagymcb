@@ -1,0 +1,192 @@
+import { NextResponse } from 'next/server';
+import { Op } from 'sequelize';
+import { Conversacion, Mensaje } from '@/lib/db/models';
+import { enviarMensaje, enviarAviso, responderCallback } from '@/lib/telegram/client';
+import { procesarMensaje } from '@/lib/gemini/atencionCliente/agent';
+import { derivarHumano } from '@/lib/gemini/atencionCliente/tools/humano';
+import knowledge from '@/lib/gemini/atencionCliente/config/knowledge.json';
+
+const CANAL = 'TELEGRAM';
+const HISTORIAL_MAX_MENSAJES = 20;
+
+// Busca la conversacion ABIERTA (estado <> 'CERRADA') de este chat, o crea
+// una nueva en IA_ACTIVA sin aviso aceptado. El indice unico parcial
+// uq_conv_abierta permite esto: un chat con su unica conversacion previa
+// CERRADA no cuenta para la unicidad, asi que una nueva fila no choca.
+async function obtenerOCrearConversacion(chatId) {
+  let conversacion = await Conversacion.findOne({
+    where: { canal: CANAL, chat_id: chatId, estado: { [Op.ne]: 'CERRADA' } },
+  });
+
+  if (!conversacion) {
+    conversacion = await Conversacion.create({
+      canal: CANAL,
+      chat_id: chatId,
+      estado: 'IA_ACTIVA',
+      fecha_inicio: new Date(),
+      fecha_ultimo_mensaje: new Date(),
+    });
+  }
+
+  return conversacion;
+}
+
+// Historial para el agente: mas antiguos primero, sin incluir el mensaje
+// que esta siendo procesado en este request (ese se pasa aparte).
+async function obtenerHistorial(idConversacion) {
+  const mensajes = await Mensaje.findAll({
+    where: { id_conversacion: idConversacion },
+    order: [['fecha_hora', 'DESC']],
+    limit: HISTORIAL_MAX_MENSAJES,
+  });
+
+  return mensajes
+    .reverse()
+    .map((m) => ({ emisor: m.get('emisor'), contenido: m.get('contenido') }));
+}
+
+// callback_query del boton "Acepto" del aviso: marca aviso_aceptado_at /
+// aviso_version en la conversacion abierta de ese chat (si existe) y
+// siempre responde el callback_query para que Telegram no deje el boton
+// "cargando" en el cliente, incluso si no hay conversacion que actualizar.
+async function manejarCallbackQuery(callbackQuery) {
+  const chatId = callbackQuery.message?.chat?.id;
+  const data = callbackQuery.data || '';
+
+  if (chatId != null && data.startsWith('aviso_ok:')) {
+    const version = data.slice('aviso_ok:'.length);
+    const conversacion = await Conversacion.findOne({
+      where: { canal: CANAL, chat_id: chatId, estado: { [Op.ne]: 'CERRADA' } },
+    });
+
+    if (conversacion) {
+      await conversacion.update({ aviso_aceptado_at: new Date(), aviso_version: version });
+    }
+  }
+
+  await responderCallback(callbackQuery.id);
+}
+
+async function manejarMensaje(updateId, message) {
+  const texto = message.text;
+  // Ignoramos updates sin texto (fotos, stickers, ediciones, etc.).
+  if (typeof texto !== 'string') return;
+
+  const chatId = message.chat.id;
+
+  // Dedup: Telegram puede reintentar la entrega del mismo update.
+  if (updateId != null) {
+    const existente = await Mensaje.findOne({ where: { telegram_update_id: updateId } });
+    if (existente) return;
+  }
+
+  const conversacion = await obtenerOCrearConversacion(chatId);
+  const idConversacion = conversacion.get('id_conversacion');
+
+  // Gate del aviso: mientras no se acepte, se reenvia el aviso y no se
+  // llama a Gemini ni se guarda el mensaje del cliente.
+  if (!conversacion.get('aviso_aceptado_at')) {
+    await enviarAviso(chatId, knowledge.aviso.texto, knowledge.aviso.version);
+    return;
+  }
+
+  const historial = await obtenerHistorial(idConversacion);
+
+  const mensajeCliente = await Mensaje.create({
+    id_conversacion: idConversacion,
+    emisor: 'CLIENTE',
+    contenido: texto,
+    telegram_update_id: updateId ?? null,
+    fecha_hora: new Date(),
+  });
+
+  // Re-chequeo justo antes de llamar a Gemini: el estado puede haber
+  // cambiado (p. ej. recepcion tomo la conversacion) entre que se leyo
+  // arriba y este punto.
+  const antesDeGemini = await Conversacion.findByPk(idConversacion);
+  if (antesDeGemini.get('estado') !== 'IA_ACTIVA') return;
+
+  let resultado;
+  try {
+    resultado = await procesarMensaje({ idConversacion, historial, mensaje: texto });
+  } catch (error) {
+    // Si Gemini (o la herramienta) lanza, derivamos a humano con el mismo
+    // mecanismo atomico de derivarHumano (Task 5): si la conversacion ya
+    // habia cambiado de estado por otro camino, esto simplemente no hace
+    // nada. No se manda ningun mensaje a Telegram en este caso.
+    console.error('[telegram/webhook] error en procesarMensaje:', error);
+    await derivarHumano(idConversacion, 'error_ia');
+    return;
+  }
+
+  const { respuesta, derivadoHumano } = resultado;
+
+  // Re-chequeo justo antes de mandar la respuesta. Si este mismo llamado a
+  // Gemini derivo la conversacion (derivadoHumano === true), ese cambio de
+  // estado es el resultado esperado de esta respuesta, no una carrera: se
+  // sigue mandando el aviso de derivacion. Si no hubo derivacion en este
+  // llamado, nos aseguramos de que el estado siga siendo IA_ACTIVA antes
+  // de responder (pudo haber cambiado mientras esperabamos a Gemini).
+  if (!derivadoHumano) {
+    const antesDeResponder = await Conversacion.findByPk(idConversacion);
+    if (antesDeResponder.get('estado') !== 'IA_ACTIVA') return;
+  }
+
+  const fechaCliente = mensajeCliente.get('fecha_hora');
+  const tiempoRespuestaMs = Date.now() - new Date(fechaCliente).getTime();
+
+  // mensajes.entregado se inserta en FALSE para BOT y solo pasa a TRUE si
+  // enviarMensaje tiene exito. Si falla, se loguea y se queda en FALSE,
+  // sin reintento automatico; el endpoint responde igual { ok: true }.
+  const mensajeBot = await Mensaje.create({
+    id_conversacion: idConversacion,
+    emisor: 'BOT',
+    contenido: respuesta,
+    fuente: 'IA',
+    entregado: false,
+    tiempo_respuesta_ms: tiempoRespuestaMs,
+    fecha_hora: new Date(),
+  });
+
+  try {
+    await enviarMensaje(chatId, respuesta);
+    await mensajeBot.update({ entregado: true });
+  } catch (error) {
+    console.error('[telegram/webhook] error enviando mensaje a Telegram:', error);
+  }
+
+  await conversacion.update({ fecha_ultimo_mensaje: new Date() });
+}
+
+export async function POST(request) {
+  const secretoEsperado = process.env.TELEGRAM_WEBHOOK_SECRET;
+  if (secretoEsperado) {
+    const secretoRecibido = request.headers.get('x-telegram-bot-api-secret-token');
+    if (secretoRecibido !== secretoEsperado) {
+      return NextResponse.json({ error: 'secreto inválido' }, { status: 401 });
+    }
+  }
+
+  let update;
+  try {
+    update = await request.json();
+  } catch {
+    return NextResponse.json({ ok: true });
+  }
+
+  try {
+    if (update.callback_query) {
+      await manejarCallbackQuery(update.callback_query);
+    } else if (update.message) {
+      await manejarMensaje(update.update_id, update.message);
+    }
+  } catch (error) {
+    // Red de seguridad: Telegram siempre debe recibir { ok: true } salvo el
+    // 401 de secreto invalido, aunque algo inesperado haya fallado. El
+    // catch especifico de procesarMensaje (con derivacion a humano) ya
+    // maneja el caso esperado dentro de manejarMensaje.
+    console.error('[telegram/webhook] error inesperado:', error);
+  }
+
+  return NextResponse.json({ ok: true });
+}
