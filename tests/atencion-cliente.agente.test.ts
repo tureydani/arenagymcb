@@ -42,6 +42,22 @@ describe('agente de atencion al cliente (modo test)', () => {
     expect(actualizada!.get('estado')).toBe('PENDIENTE_RECEPCION');
   });
 
+  it('si la derivacion atomica no afecta ninguna fila (conversacion ya no IA_ACTIVA), derivadoHumano es false', async () => {
+    const conversacion = await crearConversacionDePrueba({ estado: 'ATENDIDA_HUMANO' });
+    const idConversacion = conversacion.get('id_conversacion') as number;
+
+    const resultado = await procesarMensaje({
+      idConversacion,
+      historial: [],
+      mensaje: 'quiero hablar con alguien de recepcion',
+    });
+
+    expect(resultado.derivadoHumano).toBe(false);
+
+    const actualizada = await Conversacion.findByPk(idConversacion);
+    expect(actualizada!.get('estado')).toBe('ATENDIDA_HUMANO');
+  });
+
   it('mensaje pidiendo hablar con una persona deriva a humano', async () => {
     const conversacion = await crearConversacionDePrueba({ estado: 'IA_ACTIVA' });
     const idConversacion = conversacion.get('id_conversacion') as number;

@@ -91,10 +91,10 @@ async function procesarMensajeDePrueba(mensaje, contexto) {
   const texto = (mensaje || '').toLowerCase();
 
   if (PALABRAS_DERIVACION.some((palabra) => texto.includes(palabra))) {
-    await ejecutarHerramienta('derivar_humano', { motivo: mensaje }, contexto);
+    const derivado = await ejecutarHerramienta('derivar_humano', { motivo: mensaje }, contexto);
     return {
       respuesta: 'Listo, te conecto con el personal de recepcion para que te ayude con eso. Ya aviso al equipo. 🙌',
-      derivadoHumano: true,
+      derivadoHumano: derivado === true,
     };
   }
 
