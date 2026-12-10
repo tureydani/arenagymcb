@@ -1,0 +1,208 @@
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { declaraciones, ejecutarHerramienta } from './tools/index.js';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+
+function leerConfig(nombre) {
+  return JSON.parse(readFileSync(path.join(__dirname, 'config', nombre), 'utf-8'));
+}
+
+const system = leerConfig('system.json');
+const knowledge = leerConfig('knowledge.json');
+const rules = leerConfig('rules.json');
+
+// Arma la instruccion de sistema para Gemini a partir de la configuracion
+// de Arena Gym (nombre/rol/tono, horarios/ubicacion, reglas de negocio). A
+// diferencia del proyecto viejo, aqui no hay nada sobre vincular cuentas de
+// cliente ni datos personales: ese tema esta cubierto por la regla de
+// "nunca responder lo personal, siempre derivar".
+function construirInstruccionSistema() {
+  const partes = [
+    `Eres ${system.nombre}, ${system.rol}.`,
+    `Respondes en espanol, para clientes de Arena Gym en ${system.ubicacion}.`,
+    `Tono: ${system.tono.join(', ')}.`,
+  ];
+
+  if (system.comportamiento?.usar_emojis) partes.push('Puedes usar emojis con moderacion.');
+  if (system.comportamiento?.respuestas_cortas) partes.push('Responde de forma breve y directa.');
+  if (system.comportamiento?.evitar_lenguaje_tecnico) partes.push('Evita lenguaje tecnico o rebuscado.');
+
+  partes.push(`Horario de atencion: ${knowledge.horarios}. Ubicacion: ${knowledge.ubicacion}.`);
+  partes.push('Reglas que debes seguir siempre:');
+  for (const regla of rules.reglas) {
+    partes.push(`- ${regla}`);
+  }
+
+  return partes.join('\n');
+}
+
+// Palabras que, si aparecen en el mensaje del cliente, obligan a derivar a
+// un humano sin que el agente intente responder: pedidos de hablar con una
+// persona y cualquier cosa sobre cuenta/membresia/pagos/asistencia. Esta
+// lista tiene prioridad sobre las palabras de catalogo (plan/precio/etc.)
+// porque la restriccion de no responder lo personal no es negociable.
+const PALABRAS_DERIVACION = [
+  'hablar con alguien',
+  'hablar con una persona',
+  'persona',
+  'recepcion',
+  'recepción',
+  'administrador',
+  'humano',
+  'membresia',
+  'membresía',
+  'pago',
+  'pagos',
+  'asistencia',
+  'asistencias',
+];
+
+function formatearPlanes(planes) {
+  if (!planes || planes.length === 0) {
+    return 'Por ahora no tengo planes para mostrarte. Si quieres, te conecto con recepcion para mas detalles. 🙏';
+  }
+  const lista = planes.map((p) => `• ${p.nombre}: Bs ${p.precio} (${p.duracion_dias} dias)`).join('\n');
+  return `Estos son nuestros planes disponibles:\n${lista} 💪`;
+}
+
+function formatearMaquinas(maquinas) {
+  if (!maquinas || maquinas.length === 0) {
+    return 'En este momento no tengo informacion de maquinas para mostrarte.';
+  }
+  const lista = maquinas.map((m) => `• ${m.nombre} (${m.grupo_muscular})`).join('\n');
+  return `Estas son algunas de nuestras maquinas:\n${lista}`;
+}
+
+function formatearProductos(productos) {
+  if (!productos || productos.length === 0) {
+    return 'Por ahora no tengo productos para mostrarte.';
+  }
+  const lista = productos.map((p) => `• ${p.nombre}: Bs ${p.precio}`).join('\n');
+  return `Estos son nuestros productos disponibles:\n${lista}`;
+}
+
+// Modo test: sin llamar a Gemini. Es deliberadamente simple y
+// determinístico por palabras clave en el mensaje; no intenta imitar el
+// comportamiento real del modelo, solo dar resultados estables para la
+// suite automatizada (NODE_ENV === 'test').
+async function procesarMensajeDePrueba(mensaje, contexto) {
+  const texto = (mensaje || '').toLowerCase();
+
+  if (PALABRAS_DERIVACION.some((palabra) => texto.includes(palabra))) {
+    await ejecutarHerramienta('derivar_humano', { motivo: mensaje }, contexto);
+    return {
+      respuesta: 'Listo, te conecto con el personal de recepcion para que te ayude con eso. Ya aviso al equipo. 🙌',
+      derivadoHumano: true,
+    };
+  }
+
+  if (texto.includes('plan') || texto.includes('precio')) {
+    const planes = await ejecutarHerramienta('consultar_planes', {}, contexto);
+    return { respuesta: formatearPlanes(planes), derivadoHumano: false };
+  }
+
+  if (texto.includes('maquina') || texto.includes('máquina')) {
+    const maquinas = await ejecutarHerramienta('consultar_maquinas', {}, contexto);
+    return { respuesta: formatearMaquinas(maquinas), derivadoHumano: false };
+  }
+
+  if (texto.includes('producto')) {
+    const productos = await ejecutarHerramienta('consultar_productos', {}, contexto);
+    return { respuesta: formatearProductos(productos), derivadoHumano: false };
+  }
+
+  return {
+    respuesta: 'Hola! Soy el asistente virtual de Arena Gym 💪 Contame en que te puedo ayudar: planes, maquinas o productos.',
+    derivadoHumano: false,
+  };
+}
+
+// Modo real: llama a Gemini por REST con function-calling. Sigue la misma
+// division que proponerRutina.js (modo test sin red vs. modo real por
+// REST), pero aqui ademas hay que resolver el loop de function-calling: si
+// Gemini devuelve un functionCall, se ejecuta la herramienta, se agrega el
+// turno del modelo y el functionResponse al historial, y se repite. El
+// limite de 4 pasos es una decision de diseno de esta task (el brief no fija
+// un numero): alcanza para encadenar como mucho un par de consultas de
+// catalogo mas la derivacion, sin arriesgar un loop infinito si el modelo
+// insiste en llamar herramientas. El formato exacto de los turnos de
+// function-calling por REST no lo valida esta suite (requiere credenciales
+// reales, ver Task 10).
+const MAX_PASOS_FUNCTION_CALLING = 4;
+
+async function llamarGemini({ idConversacion, historial, mensaje }) {
+  const modelo = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${modelo}:generateContent?key=${process.env.GEMINI_API_KEY}`;
+  const contexto = { idConversacion };
+
+  const contents = [
+    ...(historial || []).map((m) => ({
+      role: m.emisor === 'CLIENTE' ? 'user' : 'model',
+      parts: [{ text: m.contenido }],
+    })),
+    { role: 'user', parts: [{ text: mensaje }] },
+  ];
+
+  let derivadoHumano = false;
+
+  for (let paso = 0; paso < MAX_PASOS_FUNCTION_CALLING; paso++) {
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        contents,
+        systemInstruction: { parts: [{ text: construirInstruccionSistema() }] },
+        tools: [{ functionDeclarations: declaraciones }],
+      }),
+    });
+
+    if (!res.ok) {
+      throw new Error(`Gemini respondió ${res.status}`);
+    }
+
+    const data = await res.json();
+    const candidato = data.candidates?.[0];
+    const parts = candidato?.content?.parts || [];
+    const functionCallPart = parts.find((p) => p.functionCall);
+
+    if (!functionCallPart) {
+      const texto = parts.map((p) => p.text).filter(Boolean).join('\n');
+      return {
+        respuesta: texto || 'Perdon, no pude procesar tu mensaje. Un momento por favor.',
+        derivadoHumano,
+      };
+    }
+
+    const { name, args } = functionCallPart.functionCall;
+    const resultado = await ejecutarHerramienta(name, args || {}, contexto);
+
+    if (name === 'derivar_humano' && resultado === true) {
+      derivadoHumano = true;
+    }
+
+    contents.push({ role: 'model', parts: [{ functionCall: functionCallPart.functionCall }] });
+    contents.push({
+      role: 'function',
+      parts: [{ functionResponse: { name, response: resultado } }],
+    });
+  }
+
+  return {
+    respuesta: 'Dejame conectarte con el equipo de recepcion para resolver esto mejor.',
+    derivadoHumano,
+  };
+}
+
+export async function procesarMensaje({ idConversacion, historial = [], mensaje }) {
+  const contexto = { idConversacion };
+
+  if (process.env.NODE_ENV === 'test') {
+    return procesarMensajeDePrueba(mensaje, contexto);
+  }
+
+  return llamarGemini({ idConversacion, historial, mensaje });
+}
+
+export default procesarMensaje;
