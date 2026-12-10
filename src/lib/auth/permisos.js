@@ -31,6 +31,7 @@ export const PERMISOS = {
   productos: { ver: [ADMIN, RECEPCION], crear: [ADMIN], editar: [ADMIN] },
   maquinas: { ver: [ADMIN, ENTRENADOR], crear: [ADMIN], editar: [ADMIN] },
   auditoria: { ver: [ADMIN, RECEPCION] },
+  atencion: { ver: [ADMIN, RECEPCION], tomar: [ADMIN, RECEPCION], responder: [ADMIN, RECEPCION] },
 };
 
 export function tienePermiso(roles, modulo, accion) {
@@ -57,6 +58,7 @@ const MODULO_POR_RUTA = [
   { prefijo: '/dashboard/productos', modulo: 'productos' },
   { prefijo: '/dashboard/maquinas', modulo: 'maquinas' },
   { prefijo: '/dashboard/auditoria', modulo: 'auditoria' },
+  { prefijo: '/dashboard/atencion-cliente', modulo: 'atencion' },
 ];
 
 export function moduloDeRuta(pathname) {
@@ -87,6 +89,7 @@ export const SIDEBAR_POR_ROL = {
         { href: '/dashboard/ventas', label: 'Ventas' },
         { href: '/dashboard/productos', label: 'Productos' },
         { href: '/dashboard/auditoria', label: 'Auditoría' },
+        { href: '/dashboard/atencion-cliente', label: 'Atención al cliente' },
       ],
     },
     {
@@ -106,6 +109,7 @@ export const SIDEBAR_POR_ROL = {
     {
       titulo: 'ATENCIÓN AL CLIENTE',
       items: [
+        { href: '/dashboard/atencion-cliente', label: 'Atención al cliente' },
         { href: '/dashboard/clientes', label: 'Clientes' },
         { href: '/dashboard/membresias', label: 'Membresías' },
         { href: '/dashboard/registro-membresias', label: 'Inscripciones' },
