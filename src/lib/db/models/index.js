@@ -22,6 +22,8 @@ import RegistroCumplimiento from './registroCumplimiento';
 import Notificacion from './notificacion';
 import PropuestaRutina from './propuestaRutina';
 import Auditoria from './auditoria';
+import Conversacion from './conversacion';
+import Mensaje from './mensaje';
 
 // Con Turbopack, este módulo puede re-ejecutarse en caliente sin que las
 // clases de Sequelize (mutables a nivel de módulo) se reinicien, así que
@@ -98,6 +100,13 @@ if (!Auditoria.associations.personal) {
   Auditoria.belongsTo(Personal, { foreignKey: 'id_personal', as: 'personal' });
 }
 
+if (!Conversacion.associations.mensajes) {
+  Conversacion.hasMany(Mensaje, { foreignKey: 'id_conversacion', as: 'mensajes' });
+  Conversacion.belongsTo(Personal, { foreignKey: 'id_personal_atiende', as: 'personalAtiende' });
+  Mensaje.belongsTo(Conversacion, { foreignKey: 'id_conversacion', as: 'conversacion' });
+  Mensaje.belongsTo(Personal, { foreignKey: 'id_personal', as: 'personal' });
+}
+
 export {
   Personal,
   Cliente,
@@ -121,4 +130,6 @@ export {
   Notificacion,
   PropuestaRutina,
   Auditoria,
+  Conversacion,
+  Mensaje,
 };
