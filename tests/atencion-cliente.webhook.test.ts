@@ -156,7 +156,10 @@ describe('webhook de Telegram - atencion al cliente', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const [url, opciones] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toContain('/answerCallbackQuery');
-    expect(JSON.parse(opciones.body as string)).toEqual({ callback_query_id: 'cb-1' });
+    expect(JSON.parse(opciones.body as string)).toEqual({
+      callback_query_id: 'cb-1',
+      text: 'Aceptado ✅',
+    });
 
     const conversacion = await Conversacion.findOne({ where: { chat_id: chatId } });
     expect(conversacion!.get('aviso_aceptado_at')).not.toBeNull();

@@ -101,6 +101,19 @@ describe('responderCallback', () => {
     expect(JSON.parse(opciones.body as string)).toEqual({ callback_query_id: 'cb-987' });
   });
 
+  it('con texto, lo manda como aviso emergente (text) ademas del callback_query_id', async () => {
+    const fetchMock = mockFetch();
+
+    await responderCallback('cb-987', 'Aceptado ✅');
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [, opciones] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(JSON.parse(opciones.body as string)).toEqual({
+      callback_query_id: 'cb-987',
+      text: 'Aceptado ✅',
+    });
+  });
+
   it('lanza si falta TELEGRAM_BOT_TOKEN', async () => {
     delete process.env.TELEGRAM_BOT_TOKEN;
     mockFetch();

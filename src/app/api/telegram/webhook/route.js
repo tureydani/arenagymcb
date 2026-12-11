@@ -58,6 +58,7 @@ async function obtenerHistorial(idConversacion) {
 async function manejarCallbackQuery(callbackQuery) {
   const chatId = callbackQuery.message?.chat?.id;
   const data = callbackQuery.data || '';
+  let textoPopup;
 
   if (chatId != null && data.startsWith('aviso_ok:')) {
     const version = data.slice('aviso_ok:'.length);
@@ -67,10 +68,11 @@ async function manejarCallbackQuery(callbackQuery) {
 
     if (conversacion) {
       await conversacion.update({ aviso_aceptado_at: new Date(), aviso_version: version });
+      textoPopup = 'Aceptado ✅';
     }
   }
 
-  await responderCallback(callbackQuery.id);
+  await responderCallback(callbackQuery.id, textoPopup);
 }
 
 async function manejarMensaje(updateId, message) {

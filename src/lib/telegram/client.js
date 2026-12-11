@@ -38,11 +38,17 @@ async function enviarAviso(chatId, texto, version) {
   }
 }
 
-async function responderCallback(callbackQueryId) {
+// `texto`, si se pasa, aparece como un aviso emergente arriba del chat que
+// Telegram hace desaparecer solo en unos segundos; no deja ningun mensaje
+// en el historial.
+async function responderCallback(callbackQueryId, texto) {
   const res = await fetch(`${getBaseUrl()}/answerCallbackQuery`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ callback_query_id: callbackQueryId })
+    body: JSON.stringify({
+      callback_query_id: callbackQueryId,
+      ...(texto ? { text: texto } : {}),
+    })
   });
 
   if (!res.ok) {
