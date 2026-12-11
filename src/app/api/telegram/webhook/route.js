@@ -15,14 +15,29 @@ export const maxDuration = 60;
 const CANAL = 'TELEGRAM';
 const HISTORIAL_MAX_MENSAJES = 20;
 
+// Nombre para mostrar en la bandeja de recepcion: first_name + last_name
+// de Telegram, o @username de respaldo si no hay nombre. null si no hay
+// nada de eso (chat sin esos campos).
+export function nombreDeContacto(chat) {
+  const nombre = [chat.first_name, chat.last_name].filter(Boolean).join(' ').trim();
+  return nombre || (chat.username ? `@${chat.username}` : null);
+}
+
 // Busca la conversacion ABIERTA (estado <> 'CERRADA') de este chat, o crea
 // una nueva en IA_ACTIVA sin aviso aceptado. El indice unico parcial
 // uq_conv_abierta permite esto: un chat con su unica conversacion previa
 // CERRADA no cuenta para la unicidad, asi que una nueva fila no choca.
-async function obtenerOCrearConversacion(chatId) {
+//
+// Se recibe `chat` (no solo el id) para mantener nombre_contacto al dia:
+// se escribe aqui, antes del gate del aviso, para que recepcion vea el
+// nombre desde el primer mensaje aunque el contacto todavia no acepte el
+// aviso inicial.
+async function obtenerOCrearConversacion(chatId, chat) {
   let conversacion = await Conversacion.findOne({
     where: { canal: CANAL, chat_id: chatId, estado: { [Op.ne]: 'CERRADA' } },
   });
+
+  const nombreContacto = nombreDeContacto(chat);
 
   if (!conversacion) {
     conversacion = await Conversacion.create({
@@ -31,7 +46,10 @@ async function obtenerOCrearConversacion(chatId) {
       estado: 'IA_ACTIVA',
       fecha_inicio: new Date(),
       fecha_ultimo_mensaje: new Date(),
+      nombre_contacto: nombreContacto,
     });
+  } else if (nombreContacto && conversacion.get('nombre_contacto') !== nombreContacto) {
+    await conversacion.update({ nombre_contacto: nombreContacto });
   }
 
   return conversacion;
@@ -115,7 +133,7 @@ async function manejarMensaje(updateId, message) {
     if (existente) return;
   }
 
-  const conversacion = await obtenerOCrearConversacion(chatId);
+  const conversacion = await obtenerOCrearConversacion(chatId, message.chat);
   const idConversacion = conversacion.get('id_conversacion');
 
   // Gate del aviso: mientras no se acepte, se reenvia el aviso y no se

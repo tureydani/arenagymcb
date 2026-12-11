@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, afterAll, vi } from 'vitest';
 import { Conversacion, Mensaje } from '@/lib/db/models';
-import { POST } from '@/app/api/telegram/webhook/route';
+import { POST, nombreDeContacto } from '@/app/api/telegram/webhook/route';
 import knowledge from '@/lib/gemini/atencionCliente/config/knowledge.json';
 import { crearConversacionDePrueba, limpiarConversacionesDePrueba } from './helpers/conversacion';
 
@@ -90,6 +90,21 @@ async function marcarAvisoAceptado(idConversacion: number): Promise<void> {
     { where: { id_conversacion: idConversacion } }
   );
 }
+
+describe('nombreDeContacto', () => {
+  it('usa first_name + last_name cuando hay ambos', () => {
+    expect(nombreDeContacto({ first_name: 'Maria', last_name: 'Fernandez' })).toBe('Maria Fernandez');
+  });
+  it('usa solo first_name si no hay last_name', () => {
+    expect(nombreDeContacto({ first_name: 'Carlos' })).toBe('Carlos');
+  });
+  it('cae a @username si no hay first_name ni last_name', () => {
+    expect(nombreDeContacto({ username: 'carlitos' })).toBe('@carlitos');
+  });
+  it('devuelve null si no hay nada', () => {
+    expect(nombreDeContacto({})).toBeNull();
+  });
+});
 
 describe('webhook de Telegram - atencion al cliente', () => {
   it('primer mensaje de un chat nuevo crea conversacion IA_ACTIVA, manda el aviso y no llama a Gemini', async () => {
@@ -334,6 +349,36 @@ describe('webhook de Telegram - atencion al cliente', () => {
     });
     expect(mensajeBot).not.toBeNull();
     expect(mensajeBot!.get('entregado')).toBe(false);
+  });
+
+  it('el primer mensaje de un chat nuevo guarda nombre_contacto aunque el aviso no se haya aceptado', async () => {
+    const chatId = nuevoChatId();
+    chatIdsUsados.push(chatId);
+    mockFetch();
+
+    await POST(buildRequest({
+      update_id: 1,
+      message: { chat: { id: chatId, first_name: 'Maria', last_name: 'Fernandez' }, text: 'Hola' },
+    }));
+
+    const conversacion = await Conversacion.findOne({ where: { chat_id: chatId } });
+    expect(conversacion!.get('nombre_contacto')).toBe('Maria Fernandez');
+  });
+
+  it('un mensaje posterior actualiza nombre_contacto si el nombre de Telegram cambio', async () => {
+    const chatId = nuevoChatId();
+    chatIdsUsados.push(chatId);
+    const conversacion = await crearConversacionDePrueba({ estado: 'IA_ACTIVA', chatId });
+    await marcarAvisoAceptado(conversacion.get('id_conversacion') as number);
+    mockFetch();
+
+    await POST(buildRequest({
+      update_id: 99,
+      message: { chat: { id: chatId, first_name: 'Maria Actualizada' }, text: 'Hola otra vez' },
+    }));
+
+    const actualizada = await Conversacion.findOne({ where: { chat_id: chatId } });
+    expect(actualizada!.get('nombre_contacto')).toBe('Maria Actualizada');
   });
 
   it('mensaje de un chat cuya unica conversacion previa esta CERRADA crea una nueva (aviso no aceptado) y vuelve a mandar el aviso', async () => {
