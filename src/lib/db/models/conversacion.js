@@ -8,6 +8,7 @@ Conversacion.init(
     id_conversacion: { type: DataTypes.INTEGER, primaryKey: true, autoIncrement: true },
     canal: DataTypes.STRING,
     chat_id: DataTypes.BIGINT,
+    nombre_contacto: DataTypes.STRING,
     estado: DataTypes.STRING,
     motivo_derivacion: DataTypes.TEXT,
     fecha_derivacion: DataTypes.DATE,
