@@ -133,7 +133,7 @@ async function procesarMensajeDePrueba(mensaje, contexto) {
 const MAX_PASOS_FUNCTION_CALLING = 4;
 
 async function llamarGemini({ idConversacion, historial, mensaje }) {
-  const modelo = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
+  const modelo = process.env.GEMINI_MODEL || 'gemini-3.8-flash';
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${modelo}:generateContent?key=${process.env.GEMINI_API_KEY}`;
   const contexto = { idConversacion };
 

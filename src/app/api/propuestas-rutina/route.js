@@ -54,7 +54,7 @@ export async function POST(request) {
 
   const catalogo = await Maquina.findAll({ where: { operativa: true }, attributes: ['id_maquina', 'nombre', 'grupo_muscular'] });
   const resultado = await proponerRutina(perfilEnviado, catalogo.map((m) => m.toJSON()));
-  const modelo_ia = process.env.GEMINI_MODEL || 'gemini-2.0-flash';
+  const modelo_ia = process.env.GEMINI_MODEL || 'gemini-3.8-flash';
 
   try {
     const propuesta = await PropuestaRutina.create({
