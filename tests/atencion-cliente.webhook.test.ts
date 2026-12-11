@@ -71,10 +71,16 @@ function buildMensajeUpdate(updateId: number, chatId: number, text: string) {
   return { update_id: updateId, message: { chat: { id: chatId }, text } };
 }
 
-function buildCallbackUpdate(updateId: number, chatId: number, data: string, callbackId: string) {
+function buildCallbackUpdate(
+  updateId: number,
+  chatId: number,
+  data: string,
+  callbackId: string,
+  messageId = 500
+) {
   return {
     update_id: updateId,
-    callback_query: { id: callbackId, data, message: { chat: { id: chatId } } },
+    callback_query: { id: callbackId, data, message: { chat: { id: chatId }, message_id: messageId } },
   };
 }
 
@@ -140,7 +146,7 @@ describe('webhook de Telegram - atencion al cliente', () => {
     expect(conversaciones[0].get('aviso_aceptado_at')).toBeNull();
   });
 
-  it('callback_query de aceptacion del aviso marca aviso_aceptado_at/aviso_version y responde el callback', async () => {
+  it('callback_query de aceptacion del aviso marca aviso_aceptado_at/aviso_version, borra el aviso, manda el saludo y responde el callback', async () => {
     const chatId = nuevoChatId();
     chatIdsUsados.push(chatId);
     const fetchMock = mockFetch();
@@ -149,14 +155,26 @@ describe('webhook de Telegram - atencion al cliente', () => {
     fetchMock.mockClear();
 
     const res = await POST(
-      buildRequest(buildCallbackUpdate(2, chatId, `aviso_ok:${knowledge.aviso.version}`, 'cb-1'))
+      buildRequest(buildCallbackUpdate(2, chatId, `aviso_ok:${knowledge.aviso.version}`, 'cb-1', 777))
     );
 
     expect(res.status).toBe(200);
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    const [url, opciones] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
-    expect(url).toContain('/answerCallbackQuery');
-    expect(JSON.parse(opciones.body as string)).toEqual({
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+
+    const [urlBorrar, opcionesBorrar] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(urlBorrar).toContain('/deleteMessage');
+    expect(JSON.parse(opcionesBorrar.body as string)).toEqual({ chat_id: chatId, message_id: 777 });
+
+    const [urlSaludo, opcionesSaludo] = fetchMock.mock.calls[1] as unknown as [string, RequestInit];
+    expect(urlSaludo).toContain('/sendMessage');
+    expect(JSON.parse(opcionesSaludo.body as string)).toEqual({
+      chat_id: chatId,
+      text: knowledge.aviso.saludo,
+    });
+
+    const [urlCallback, opcionesCallback] = fetchMock.mock.calls[2] as unknown as [string, RequestInit];
+    expect(urlCallback).toContain('/answerCallbackQuery');
+    expect(JSON.parse(opcionesCallback.body as string)).toEqual({
       callback_query_id: 'cb-1',
       text: 'Aceptado ✅',
     });
@@ -164,6 +182,39 @@ describe('webhook de Telegram - atencion al cliente', () => {
     const conversacion = await Conversacion.findOne({ where: { chat_id: chatId } });
     expect(conversacion!.get('aviso_aceptado_at')).not.toBeNull();
     expect(conversacion!.get('aviso_version')).toBe(knowledge.aviso.version);
+
+    const saludo = await Mensaje.findOne({
+      where: { id_conversacion: conversacion!.get('id_conversacion') as number, emisor: 'BOT' },
+    });
+    expect(saludo).not.toBeNull();
+    expect(saludo!.get('contenido')).toBe(knowledge.aviso.saludo);
+    expect(saludo!.get('fuente')).toBe('MENU');
+    expect(saludo!.get('entregado')).toBe(true);
+  });
+
+  it('callback_query de aceptacion sigue aceptando el aviso aunque falle el borrado del mensaje', async () => {
+    const chatId = nuevoChatId();
+    chatIdsUsados.push(chatId);
+    await POST(buildRequest(buildMensajeUpdate(1, chatId, 'Hola')));
+
+    let llamada = 0;
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      llamada += 1;
+      if (typeof url === 'string' && url.includes('/deleteMessage')) {
+        return { ok: false, status: 400, text: async () => 'mensaje no encontrado' };
+      }
+      return { ok: true, status: 200, text: async () => '' };
+    }));
+
+    const res = await POST(
+      buildRequest(buildCallbackUpdate(2, chatId, `aviso_ok:${knowledge.aviso.version}`, 'cb-2', 778))
+    );
+
+    expect(res.status).toBe(200);
+    expect(llamada).toBe(3);
+
+    const conversacion = await Conversacion.findOne({ where: { chat_id: chatId } });
+    expect(conversacion!.get('aviso_aceptado_at')).not.toBeNull();
   });
 
   it('mensaje publico tras aceptar el aviso crea Mensaje CLIENTE y BOT, llama a Gemini y a enviarMensaje', async () => {

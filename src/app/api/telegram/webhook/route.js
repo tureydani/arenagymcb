@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { Op } from 'sequelize';
 import { Conversacion, Mensaje } from '@/lib/db/models';
-import { enviarMensaje, enviarAviso, responderCallback } from '@/lib/telegram/client';
+import { enviarMensaje, enviarAviso, responderCallback, eliminarMensaje } from '@/lib/telegram/client';
 import { procesarMensaje } from '@/lib/gemini/atencionCliente/agent';
 import { derivarHumano } from '@/lib/gemini/atencionCliente/tools/humano';
 import knowledge from '@/lib/gemini/atencionCliente/config/knowledge.json';
@@ -57,6 +57,7 @@ async function obtenerHistorial(idConversacion) {
 // "cargando" en el cliente, incluso si no hay conversacion que actualizar.
 async function manejarCallbackQuery(callbackQuery) {
   const chatId = callbackQuery.message?.chat?.id;
+  const messageId = callbackQuery.message?.message_id;
   const data = callbackQuery.data || '';
   let textoPopup;
 
@@ -69,6 +70,32 @@ async function manejarCallbackQuery(callbackQuery) {
     if (conversacion) {
       await conversacion.update({ aviso_aceptado_at: new Date(), aviso_version: version });
       textoPopup = 'Aceptado ✅';
+
+      // Mejor esfuerzo: si el aviso ya no existe o Telegram no deja
+      // borrarlo, seguimos igual con el saludo.
+      if (messageId != null) {
+        try {
+          await eliminarMensaje(chatId, messageId);
+        } catch (error) {
+          console.error('[telegram/webhook] error borrando el aviso:', error);
+        }
+      }
+
+      const mensajeSaludo = await Mensaje.create({
+        id_conversacion: conversacion.get('id_conversacion'),
+        emisor: 'BOT',
+        contenido: knowledge.aviso.saludo,
+        fuente: 'MENU',
+        entregado: false,
+        fecha_hora: new Date(),
+      });
+
+      try {
+        await enviarMensaje(chatId, knowledge.aviso.saludo);
+        await mensajeSaludo.update({ entregado: true });
+      } catch (error) {
+        console.error('[telegram/webhook] error enviando el saludo:', error);
+      }
     }
   }
 

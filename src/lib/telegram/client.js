@@ -57,4 +57,17 @@ async function responderCallback(callbackQueryId, texto) {
   }
 }
 
-export { enviarMensaje, enviarAviso, responderCallback };
+async function eliminarMensaje(chatId, messageId) {
+  const res = await fetch(`${getBaseUrl()}/deleteMessage`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ chat_id: chatId, message_id: messageId })
+  });
+
+  if (!res.ok) {
+    const detalle = await res.text();
+    throw new Error(`Telegram deleteMessage falló (${res.status}): ${detalle}`);
+  }
+}
+
+export { enviarMensaje, enviarAviso, responderCallback, eliminarMensaje };
