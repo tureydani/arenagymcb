@@ -10,6 +10,7 @@ export async function GET(request) {
   const { searchParams } = new URL(request.url);
   const resultado = await listarConversaciones({
     estado: searchParams.get('estado'),
+    id: searchParams.get('id'),
     page: searchParams.get('page'),
     limit: searchParams.get('limit'),
   });
