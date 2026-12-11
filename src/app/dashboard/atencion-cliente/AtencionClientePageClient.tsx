@@ -24,6 +24,7 @@ export default function AtencionClientePageClient() {
   const { id_personal } = usePersonal();
 
   const [pestana, setPestana] = useState<Pestana>('PENDIENTE_RECEPCION');
+  const [limite, setLimite] = useState(LIMIT);
   const [filas, setFilas] = useState<FilaConversacion[]>([]);
   const [total, setTotal] = useState(0);
   const [conteos, setConteos] = useState<Conteos>(CONTEOS_VACIOS);
@@ -38,6 +39,18 @@ export default function AtencionClientePageClient() {
   const [enviando, setEnviando] = useState(false);
 
   const ultimaPeticionLista = useRef(0);
+  // Espejan idSeleccionado/filaSeleccionada para leerlos desde el poll
+  // sin que una respuesta tardia de una conversacion que el usuario ya
+  // abandono pise la que esta viendo ahora.
+  const idSeleccionadoRef = useRef<number | null>(null);
+  const filaSeleccionadaRef = useRef<FilaConversacion | null>(null);
+
+  useEffect(() => {
+    idSeleccionadoRef.current = idSeleccionado;
+  }, [idSeleccionado]);
+  useEffect(() => {
+    filaSeleccionadaRef.current = filaSeleccionada;
+  }, [filaSeleccionada]);
 
   const cargarLista = useCallback(
     (mostrarCargando: boolean) => {
@@ -45,7 +58,7 @@ export default function AtencionClientePageClient() {
       if (mostrarCargando) setCargando(true);
       return api
         .get('/atencion-cliente', {
-          params: { estado: pestana || undefined, page: 1, limit: LIMIT },
+          params: { estado: pestana || undefined, page: 1, limit: limite },
         })
         .then(({ data }) => {
           if (idPeticion !== ultimaPeticionLista.current) return;
@@ -58,11 +71,17 @@ export default function AtencionClientePageClient() {
           mostrar(mensajeError(err), 'error');
         })
         .finally(() => {
+          // Se limpia el spinner con la respuesta mas reciente que llega,
+          // la haya pedido o no esta misma llamada: si una llamada con
+          // mostrarCargando=true queda superada por un poll silencioso,
+          // su `finally` (el de la llamada vieja) nunca corre, y el
+          // spinner se quedaria prendido para siempre si solo esta
+          // llamada pudiera apagarlo.
           if (idPeticion !== ultimaPeticionLista.current) return;
-          if (mostrarCargando) setCargando(false);
+          setCargando(false);
         });
     },
-    [pestana, mostrar]
+    [pestana, limite, mostrar]
   );
 
   useEffect(() => {
@@ -70,15 +89,28 @@ export default function AtencionClientePageClient() {
     cargarLista(true);
   }, [cargarLista]);
 
+  function cambiarPestana(valor: Pestana) {
+    setPestana(valor);
+    setLimite(LIMIT);
+  }
+
+  function cargarMas() {
+    setLimite((actual) => Math.min(100, actual + LIMIT));
+  }
+
   // Preservar la posicion de scroll al llegar mensajes nuevos es
   // responsabilidad de PanelChat (tiene la referencia al contenedor que
-  // realmente scrollea); aqui solo se trae la data.
+  // realmente scrollea); aqui solo se trae la data, descartando una
+  // respuesta tardia si el usuario ya selecciono otra conversacion.
   const cargarMensajes = useCallback(
     (idConversacion: number, mostrarCargando: boolean) => {
       if (mostrarCargando) setCargandoMensajes(true);
       return api
         .get(`/atencion-cliente/${idConversacion}/mensajes`)
-        .then(({ data }) => setMensajes(data.data))
+        .then(({ data }) => {
+          if (idSeleccionadoRef.current !== idConversacion) return;
+          setMensajes(data.data);
+        })
         .catch((err) => mostrar(mensajeError(err), 'error'))
         .finally(() => {
           if (mostrarCargando) setCargandoMensajes(false);
@@ -87,6 +119,21 @@ export default function AtencionClientePageClient() {
     [mostrar]
   );
 
+  // Trae el estado mas reciente de una conversacion por id y lo aplica
+  // directamente (sin pasar por reconciliarEstadoPanel): se usa tras una
+  // accion propia (tomar/devolver/cerrar), donde no corresponde mostrar
+  // un aviso de "cambio externo" sobre algo que el usuario mismo hizo.
+  function refrescarSeleccionada(idConversacion: number) {
+    return api
+      .get('/atencion-cliente', { params: { id: idConversacion } })
+      .then(({ data }) => {
+        if (idSeleccionadoRef.current !== idConversacion) return;
+        setFilaSeleccionada(data.data[0] ?? null);
+        setAviso(null);
+      })
+      .catch((err) => mostrar(mensajeError(err), 'error'));
+  }
+
   // Poll unico cada REFETCH_MS: refresca la lista de la pestana activa y,
   // si hay una conversacion abierta, su estado (reconciliacion) y sus
   // mensajes.
@@ -94,29 +141,30 @@ export default function AtencionClientePageClient() {
     const intervalo = setInterval(() => {
       cargarLista(false);
 
-      if (idSeleccionado !== null) {
+      const idAbierta = idSeleccionado;
+      if (idAbierta !== null) {
         api
-          .get('/atencion-cliente', { params: { id: idSeleccionado } })
+          .get('/atencion-cliente', { params: { id: idAbierta } })
           .then(({ data }) => {
+            // El usuario pudo haber seleccionado otra conversacion, o
+            // cerrado el panel, mientras esta respuesta viajaba: no
+            // pisar lo que esta viendo ahora con datos de otra.
+            if (idSeleccionadoRef.current !== idAbierta) return;
+            const anterior = filaSeleccionadaRef.current;
+            if (!anterior || anterior.id_conversacion !== idAbierta) return;
+
             const fresca: FilaConversacion | null = data.data[0] ?? null;
-            setFilaSeleccionada((anterior) => {
-              if (!anterior) return anterior;
-              const resultado = reconciliarEstadoPanel(anterior, fresca, id_personal);
-              setAviso(resultado.aviso);
-              return resultado.fila;
-            });
+            const resultado = reconciliarEstadoPanel(anterior, fresca, id_personal);
+            setFilaSeleccionada(resultado.fila);
+            setAviso(resultado.aviso);
           })
           .catch((err) => mostrar(mensajeError(err), 'error'));
 
-        cargarMensajes(idSeleccionado, false);
+        cargarMensajes(idAbierta, false);
       }
     }, REFETCH_MS);
     return () => clearInterval(intervalo);
   }, [cargarLista, cargarMensajes, idSeleccionado, id_personal, mostrar]);
-
-  function cambiarPestana(valor: Pestana) {
-    setPestana(valor);
-  }
 
   function seleccionar(fila: FilaConversacion) {
     setIdSeleccionado(fila.id_conversacion);
@@ -131,6 +179,7 @@ export default function AtencionClientePageClient() {
       .post(`/atencion-cliente/${fila.id_conversacion}/tomar`)
       .then(() => {
         mostrar('Conversación tomada', 'exito');
+        refrescarSeleccionada(fila.id_conversacion);
         cargarLista(true);
       })
       .catch((err) => {
@@ -156,11 +205,12 @@ export default function AtencionClientePageClient() {
 
   function devolverAIA() {
     if (!filaSeleccionada) return;
+    const idConversacion = filaSeleccionada.id_conversacion;
     api
-      .post(`/atencion-cliente/${filaSeleccionada.id_conversacion}/devolver-ia`)
+      .post(`/atencion-cliente/${idConversacion}/devolver-ia`)
       .then(() => {
         mostrar('Conversación devuelta a la IA', 'exito');
-        setAviso(null);
+        refrescarSeleccionada(idConversacion);
         cargarLista(true);
       })
       .catch((err) => mostrar(mensajeError(err), 'error'));
@@ -168,11 +218,12 @@ export default function AtencionClientePageClient() {
 
   function cerrarConversacion() {
     if (!filaSeleccionada) return;
+    const idConversacion = filaSeleccionada.id_conversacion;
     api
-      .post(`/atencion-cliente/${filaSeleccionada.id_conversacion}/cerrar`)
+      .post(`/atencion-cliente/${idConversacion}/cerrar`)
       .then(() => {
         mostrar('Conversación cerrada', 'exito');
-        setAviso(null);
+        refrescarSeleccionada(idConversacion);
         cargarLista(true);
       })
       .catch((err) => mostrar(mensajeError(err), 'error'));
@@ -189,12 +240,14 @@ export default function AtencionClientePageClient() {
         <div className="w-full max-w-[35%] min-w-[280px]">
           <BandejaConversaciones
             filas={filas}
+            total={total}
             conteos={conteos}
             pestanaActiva={pestana}
             onCambiarPestana={cambiarPestana}
             idSeleccionado={idSeleccionado}
             onSeleccionar={seleccionar}
             cargando={cargando}
+            onCargarMas={cargarMas}
           />
         </div>
         <div className="flex-1 bg-[var(--surface)]">

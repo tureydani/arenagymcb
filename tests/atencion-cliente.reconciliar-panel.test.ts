@@ -47,4 +47,33 @@ describe('reconciliarEstadoPanel', () => {
     expect(r.aviso).toBe('Esta conversación ya no está disponible.');
     expect(r.fila).toEqual(anterior);
   });
+
+  it('sigue IA_ACTIVA (sin cambio real): no repite el aviso de "volvio a la IA"', () => {
+    const anterior = fila({ estado: 'IA_ACTIVA', personalAtiende: null });
+    const fresca = fila({ estado: 'IA_ACTIVA', personalAtiende: null });
+    const r = reconciliarEstadoPanel(anterior, fresca, 9);
+    expect(r.aviso).toBeNull();
+  });
+
+  it('sigue CERRADA (sin cambio real): no repite el aviso de "fue cerrada"', () => {
+    const anterior = fila({ estado: 'CERRADA', personalAtiende: null });
+    const fresca = fila({ estado: 'CERRADA', personalAtiende: null });
+    const r = reconciliarEstadoPanel(anterior, fresca, 9);
+    expect(r.aviso).toBeNull();
+  });
+
+  it('sigue atendida por el mismo colega (sin cambio real): no avisa de nuevo', () => {
+    const colega = { id_personal: 5, nombre: 'Carlos', apellido: 'Rojas' };
+    const anterior = fila({ estado: 'ATENDIDA_HUMANO', personalAtiende: colega });
+    const fresca = fila({ estado: 'ATENDIDA_HUMANO', personalAtiende: colega });
+    const r = reconciliarEstadoPanel(anterior, fresca, 9);
+    expect(r.aviso).toBeNull();
+  });
+
+  it('sigue PENDIENTE_RECEPCION (sin cambio real): sin aviso', () => {
+    const anterior = fila({ estado: 'PENDIENTE_RECEPCION', personalAtiende: null });
+    const fresca = fila({ estado: 'PENDIENTE_RECEPCION', personalAtiende: null });
+    const r = reconciliarEstadoPanel(anterior, fresca, 9);
+    expect(r.aviso).toBeNull();
+  });
 });

@@ -91,9 +91,13 @@ export default function PanelChat(props: {
     );
   }
 
-  const envioDeshabilitado = enviando || !!aviso;
+  // Responder (y las acciones de gestion) solo corresponde a quien tomo
+  // la conversacion: verla desde la bandeja no habilita escribir en una
+  // que es de otro, de la IA, o ya cerrada.
+  const puedeResponder = esMia && conversacion.estado === 'ATENDIDA_HUMANO' && !aviso;
+  const envioDeshabilitado = enviando || !puedeResponder;
   const puedeTomar = conversacion.estado === 'PENDIENTE_RECEPCION';
-  const puedeGestionar = esMia && conversacion.estado === 'ATENDIDA_HUMANO' && !aviso;
+  const puedeGestionar = puedeResponder;
 
   return (
     <div className="flex h-full flex-col">

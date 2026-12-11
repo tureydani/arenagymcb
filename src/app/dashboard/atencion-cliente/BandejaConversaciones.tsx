@@ -36,16 +36,20 @@ function truncar(texto: string, max = 80): string {
 
 export default function BandejaConversaciones(props: {
   filas: FilaConversacion[];
+  total: number;
   conteos: Conteos;
   pestanaActiva: Pestana;
   onCambiarPestana: (p: Pestana) => void;
   idSeleccionado: number | null;
   onSeleccionar: (fila: FilaConversacion) => void;
   cargando: boolean;
+  onCargarMas: () => void;
 }) {
-  const { filas, conteos, pestanaActiva, onCambiarPestana, idSeleccionado, onSeleccionar, cargando } = props;
+  const { filas, total, conteos, pestanaActiva, onCambiarPestana, idSeleccionado, onSeleccionar, cargando, onCargarMas } =
+    props;
   const [texto, setTexto] = useState('');
   const filasFiltradas = filtrarConversaciones(filas, texto);
+  const hayMas = !cargando && filas.length < total;
 
   return (
     <div className="flex h-full flex-col border-r border-[var(--surface-border)] bg-[var(--surface)]">
@@ -120,6 +124,14 @@ export default function BandejaConversaciones(props: {
               </button>
             );
           })
+        )}
+        {hayMas && (
+          <button
+            onClick={onCargarMas}
+            className="w-full border-b border-[var(--surface-border)] p-2 text-center text-xs font-medium text-[var(--accent)] hover:bg-[var(--background)]"
+          >
+            Cargar más
+          </button>
         )}
       </div>
     </div>
