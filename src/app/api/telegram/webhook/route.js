@@ -6,6 +6,12 @@ import { procesarMensaje } from '@/lib/gemini/atencionCliente/agent';
 import { derivarHumano } from '@/lib/gemini/atencionCliente/tools/humano';
 import knowledge from '@/lib/gemini/atencionCliente/config/knowledge.json';
 
+// Una pregunta que requiere una herramienta (p. ej. precios) puede implicar
+// mas de una llamada a Gemini (function calling, hasta
+// MAX_PASOS_FUNCTION_CALLING pasos en agent.js) y cada llamada ha tardado
+// 29-34s en pruebas reales; el limite por defecto de la funcion no alcanza.
+export const maxDuration = 60;
+
 const CANAL = 'TELEGRAM';
 const HISTORIAL_MAX_MENSAJES = 20;
 
