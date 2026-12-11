@@ -1,8 +1,11 @@
 'use client';
 
+import { useEffect, useRef } from 'react';
 import Button from '@/components/ui/Button';
 import { IconSend, IconReturn, IconX, IconCheck } from '@/components/ui/icons';
 import type { FilaConversacion } from './tipos';
+
+const UMBRAL_SCROLL_ABAJO_PX = 48;
 
 export type FilaMensaje = {
   id_mensaje: number;
@@ -61,6 +64,25 @@ export default function PanelChat(props: {
     onCerrar,
   } = props;
 
+  const historialRef = useRef<HTMLDivElement | null>(null);
+  const estabaAbajoRef = useRef(true);
+
+  // Si estaba viendo el final del historial, se queda ahi cuando llegan
+  // mensajes nuevos (poll); si habia scrolleado hacia arriba a leer algo
+  // viejo, no se le mueve la posicion.
+  useEffect(() => {
+    if (estabaAbajoRef.current && historialRef.current) {
+      historialRef.current.scrollTop = historialRef.current.scrollHeight;
+    }
+  }, [mensajes]);
+
+  function onScrollHistorial() {
+    const contenedor = historialRef.current;
+    if (!contenedor) return;
+    estabaAbajoRef.current =
+      contenedor.scrollHeight - contenedor.scrollTop - contenedor.clientHeight < UMBRAL_SCROLL_ABAJO_PX;
+  }
+
   if (!conversacion) {
     return (
       <div className="flex h-full items-center justify-center text-sm text-[var(--text-secondary)]">
@@ -101,7 +123,7 @@ export default function PanelChat(props: {
         </div>
       )}
 
-      <div className="flex-1 overflow-y-auto p-4">
+      <div className="flex-1 overflow-y-auto p-4" ref={historialRef} onScroll={onScrollHistorial}>
         {cargandoMensajes ? (
           <p className="text-sm text-[var(--text-secondary)]">Cargando mensajes…</p>
         ) : mensajes.length === 0 ? (
