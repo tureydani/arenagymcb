@@ -17,6 +17,12 @@ describe('proxy: /api/cliente/*', () => {
     expect(res.status).not.toBe(401);
   });
 
+  it('allows POST /api/telegram/webhook without a personal/cliente token (Telegram no manda uno)', async () => {
+    const req = new NextRequest('http://localhost/api/telegram/webhook', { method: 'POST' });
+    const res = await proxy(req);
+    expect(res.status).not.toBe(401);
+  });
+
   it('blocks /api/cliente/perfil with no token', async () => {
     const req = new NextRequest('http://localhost/api/cliente/perfil', { method: 'GET' });
     const res = await proxy(req);

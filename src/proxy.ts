@@ -9,6 +9,9 @@ const RUTAS_PUBLICAS = [
   '/api/personal/login',
   '/api/cliente/login',
   '/api/cliente/activar-cuenta',
+  // Telegram no manda un token de personal/cliente; el webhook tiene su
+  // propia proteccion con TELEGRAM_WEBHOOK_SECRET (ver route.js).
+  '/api/telegram/webhook',
 ];
 
 function withCors(response: NextResponse) {
