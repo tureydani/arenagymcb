@@ -316,6 +316,11 @@ type EstadoCodigo = {
   codigo_activacion_expira: string | null;
 };
 
+function vencido(estado: EstadoCodigo | null): boolean {
+  if (!estado?.codigo_activacion_expira) return false;
+  return new Date(estado.codigo_activacion_expira) < new Date();
+}
+
 function CodigoActivacionModal({ cliente, onClose }: { cliente: Cliente; onClose: () => void }) {
   const { mostrar } = useToast();
   const [cargando, setCargando] = useState(true);
@@ -355,10 +360,20 @@ function CodigoActivacionModal({ cliente, onClose }: { cliente: Cliente; onClose
         <p className="text-sm text-[var(--text-secondary)]">Esta cuenta ya fue activada.</p>
       ) : (
         <div className="flex flex-col items-center gap-3">
-          <p className="font-mono text-2xl font-semibold">{estado?.codigo_activacion}</p>
-          <p className="text-sm text-[var(--text-secondary)]">
-            Vence a las {estado?.codigo_activacion_expira ? new Date(estado.codigo_activacion_expira).toLocaleTimeString() : '—'}
+          <p
+            className={`font-mono text-2xl font-semibold ${
+              vencido(estado) ? 'text-[var(--text-secondary)] line-through' : ''
+            }`}
+          >
+            {estado?.codigo_activacion}
           </p>
+          {vencido(estado) ? (
+            <p className="text-sm font-medium text-[var(--danger)]">Código vencido — genera uno nuevo</p>
+          ) : (
+            <p className="text-sm text-[var(--text-secondary)]">
+              Vence el {estado?.codigo_activacion_expira ? new Date(estado.codigo_activacion_expira).toLocaleString() : '—'}
+            </p>
+          )}
           <Button onClick={regenerar}>Generar nuevo código</Button>
         </div>
       )}
