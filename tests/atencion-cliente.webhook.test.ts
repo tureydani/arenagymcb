@@ -207,6 +207,26 @@ describe('webhook de Telegram - atencion al cliente', () => {
     expect(saludo!.get('entregado')).toBe(true);
   });
 
+  it('el saludo tras aceptar el aviso actualiza fecha_ultimo_mensaje de la conversacion', async () => {
+    const chatId = nuevoChatId();
+    chatIdsUsados.push(chatId);
+    mockFetch();
+
+    await POST(buildRequest(buildMensajeUpdate(1, chatId, 'Hola')));
+    const conversacionAntes = await Conversacion.findOne({ where: { chat_id: chatId } });
+    const fechaAntes = conversacionAntes!.get('fecha_ultimo_mensaje') as Date;
+
+    await new Promise((resolve) => setTimeout(resolve, 5));
+
+    await POST(
+      buildRequest(buildCallbackUpdate(2, chatId, `aviso_ok:${knowledge.aviso.version}`, 'cb-3', 779))
+    );
+
+    const conversacionDespues = await Conversacion.findOne({ where: { chat_id: chatId } });
+    const fechaDespues = conversacionDespues!.get('fecha_ultimo_mensaje') as Date;
+    expect(fechaDespues.getTime()).toBeGreaterThan(fechaAntes.getTime());
+  });
+
   it('callback_query de aceptacion sigue aceptando el aviso aunque falle el borrado del mensaje', async () => {
     const chatId = nuevoChatId();
     chatIdsUsados.push(chatId);

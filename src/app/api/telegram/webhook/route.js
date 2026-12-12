@@ -114,6 +114,8 @@ async function manejarCallbackQuery(callbackQuery) {
       } catch (error) {
         console.error('[telegram/webhook] error enviando el saludo:', error);
       }
+
+      await conversacion.update({ fecha_ultimo_mensaje: new Date() });
     }
   }
 
