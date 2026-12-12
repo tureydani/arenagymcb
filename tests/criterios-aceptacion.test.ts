@@ -162,9 +162,9 @@ describe('Criterio 4: panel, PDF y CSV coinciden entre sí (y con la vista en AB
       { params: Promise.resolve({ id: String(id_jornada) }) }
     );
     const csvTexto = await csvRes.text();
-    const lineaEsperado = csvTexto.split('\r\n').find((l) => l.startsWith('efectivo_esperado;'));
-    const lineaContado = csvTexto.split('\r\n').find((l) => l.startsWith('efectivo_contado;'));
-    const lineaDiferencia = csvTexto.split('\r\n').find((l) => l.startsWith('diferencia;'));
+    const lineaEsperado = csvTexto.split('\r\n').find((l) => l.startsWith('Efectivo esperado;'));
+    const lineaContado = csvTexto.split('\r\n').find((l) => l.startsWith('Efectivo contado;'));
+    const lineaDiferencia = csvTexto.split('\r\n').find((l) => l.startsWith('Diferencia;'));
 
     expect(Number(lineaEsperado?.split(';')[1])).toBe(Number(resumenHttp.efectivo_esperado));
     expect(Number(lineaContado?.split(';')[1])).toBe(Number(resumenHttp.efectivo_contado));

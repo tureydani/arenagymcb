@@ -55,18 +55,22 @@ describe('GET /api/jornadas-caja/[id]/reporte.csv', () => {
 
     const texto = await res.text();
     const lineas = texto.split('\r\n');
-    expect(lineas[0]).toBe('jornada;fecha;hora;tipo;concepto;canal;categoria;monto_bs;responsable;anulado');
+    expect(lineas[0]).toBe('sep=;');
+    expect(texto).toContain(`Jornada;#${id_jornada}`);
+    expect(texto).toContain('Fecha;Hora;Tipo;Concepto;Canal;Categoría;Monto (Bs);Responsable;Anulado');
 
     const filaMovimiento = lineas.find((l) => l.includes('csv test'));
     expect(filaMovimiento).toBeDefined();
     expect(filaMovimiento).toContain('INGRESO');
     expect(filaMovimiento).toContain('25.00');
     expect(filaMovimiento).toContain(';NO');
+    // la hora va en formato 24h (p. ej. "19:48:10"), nunca "p. m."
+    expect(filaMovimiento).not.toContain('m.');
 
-    expect(texto).toContain(`saldo_inicial;${resumen?.saldo_inicial_efectivo}`);
-    expect(texto).toContain(`efectivo_esperado;${resumen?.efectivo_esperado}`);
-    expect(texto).toContain(`efectivo_contado;${resumen?.efectivo_contado}`);
-    expect(texto).toContain(`diferencia;${resumen?.diferencia}`);
+    expect(texto).toContain(`Saldo inicial;${resumen?.saldo_inicial_efectivo}`);
+    expect(texto).toContain(`Efectivo esperado;${resumen?.efectivo_esperado}`);
+    expect(texto).toContain(`Efectivo contado;${resumen?.efectivo_contado}`);
+    expect(texto).toContain(`Diferencia;${resumen?.diferencia}`);
   });
 
   it('returns 404 for a jornada that does not exist', async () => {

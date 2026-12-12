@@ -36,7 +36,8 @@ describe('GET /api/jornadas-caja/export.csv', () => {
 
     const texto = await res.text();
     const lineas = texto.split('\r\n');
-    expect(lineas[0]).toBe(
+    expect(lineas[0]).toBe('sep=;');
+    expect(lineas[1]).toBe(
       'id_jornada;fecha_apertura;fecha_cierre;responsable_apertura;responsable_cierre;estado;saldo_inicial;efectivo_esperado;efectivo_contado;diferencia;diferencia_cero'
     );
     const fila = lineas.find((l) => l.startsWith(`${id_jornada};`));

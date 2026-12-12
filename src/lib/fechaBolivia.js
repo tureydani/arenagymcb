@@ -14,6 +14,17 @@ export function horaBolivia(fecha) {
   return new Date(fecha).toLocaleTimeString('es-BO', { timeZone: ZONA_BOLIVIA });
 }
 
+/** Igual que horaBolivia pero en formato 24h (p. ej. "19:48:10"), para el CSV. */
+export function horaBolivia24(fecha) {
+  return new Date(fecha).toLocaleTimeString('es-BO', {
+    timeZone: ZONA_BOLIVIA,
+    hour12: false,
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+  });
+}
+
 export function fechaHoraBolivia(fecha) {
   return new Date(fecha).toLocaleString('es-BO', { timeZone: ZONA_BOLIVIA });
 }
