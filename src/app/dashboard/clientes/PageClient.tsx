@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useCrudResource } from '@/hooks/useCrudResource';
 import { useToast } from '@/components/ui/Toast';
 import DataTable, { Columna } from '@/components/ui/DataTable';
@@ -11,7 +11,7 @@ import Modal from '@/components/ui/Modal';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import FormField, { inputClass } from '@/components/ui/FormField';
 import RowActionButton from '@/components/ui/RowActionButton';
-import { IconBan, IconCheck, IconPencil } from '@/components/ui/icons';
+import { IconBan, IconCheck, IconEye, IconPencil } from '@/components/ui/icons';
 import api from '@/utils/api';
 import { usePersonal } from '@/app/dashboard/DashboardShell';
 import { tienePermiso, ENTRENADOR } from '@/lib/auth/permisos';
@@ -44,6 +44,7 @@ export default function ClientesPage() {
   const [cambiandoEstado, setCambiandoEstado] = useState<Cliente | null>(null);
   const [otorgandoConsentimiento, setOtorgandoConsentimiento] = useState<Cliente | null>(null);
   const [revocandoConsentimiento, setRevocandoConsentimiento] = useState<Cliente | null>(null);
+  const [viendoCodigo, setViendoCodigo] = useState<Cliente | null>(null);
 
   function abrirCrear() {
     setEditando(null);
@@ -188,6 +189,11 @@ export default function ClientesPage() {
                 </RowActionButton>
               )}
               {puedeEditar && (
+                <RowActionButton titulo="Código de activación" onClick={() => setViendoCodigo(c)}>
+                  <IconEye />
+                </RowActionButton>
+              )}
+              {puedeEditar && (
                 <RowActionButton
                   titulo={c.activo ? 'Desactivar' : 'Activar'}
                   tono={c.activo ? 'danger' : 'neutral'}
@@ -298,6 +304,64 @@ export default function ClientesPage() {
           onClose={() => setRevocandoConsentimiento(null)}
         />
       )}
+
+      {viendoCodigo && <CodigoActivacionModal cliente={viendoCodigo} onClose={() => setViendoCodigo(null)} />}
     </div>
+  );
+}
+
+type EstadoCodigo = {
+  activada: boolean;
+  codigo_activacion: string | null;
+  codigo_activacion_expira: string | null;
+};
+
+function CodigoActivacionModal({ cliente, onClose }: { cliente: Cliente; onClose: () => void }) {
+  const { mostrar } = useToast();
+  const [cargando, setCargando] = useState(true);
+  const [estado, setEstado] = useState<EstadoCodigo | null>(null);
+
+  useEffect(() => {
+    let activo = true;
+    api
+      .get(`/clientes/${cliente.id_cliente}/codigo-activacion`)
+      .then((res) => {
+        if (activo) setEstado(res.data);
+      })
+      .catch((err) => mostrar(mensajeError(err), 'error'))
+      .finally(() => {
+        if (activo) setCargando(false);
+      });
+    return () => {
+      activo = false;
+    };
+  }, [cliente.id_cliente, mostrar]);
+
+  async function regenerar() {
+    try {
+      const res = await api.post(`/clientes/${cliente.id_cliente}/codigo-activacion`);
+      setEstado(res.data);
+      mostrar('Código regenerado');
+    } catch (err) {
+      mostrar(mensajeError(err), 'error');
+    }
+  }
+
+  return (
+    <Modal titulo="Código de activación" onClose={onClose} ancho="max-w-sm">
+      {cargando ? (
+        <p className="text-sm text-[var(--text-secondary)]">Cargando…</p>
+      ) : estado?.activada ? (
+        <p className="text-sm text-[var(--text-secondary)]">Esta cuenta ya fue activada.</p>
+      ) : (
+        <div className="flex flex-col items-center gap-3">
+          <p className="font-mono text-2xl font-semibold">{estado?.codigo_activacion}</p>
+          <p className="text-sm text-[var(--text-secondary)]">
+            Vence a las {estado?.codigo_activacion_expira ? new Date(estado.codigo_activacion_expira).toLocaleTimeString() : '—'}
+          </p>
+          <Button onClick={regenerar}>Generar nuevo código</Button>
+        </div>
+      )}
+    </Modal>
   );
 }
