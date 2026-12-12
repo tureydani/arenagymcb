@@ -25,9 +25,10 @@ export async function GET(request) {
           plan: vigente.plan,
           fecha_inicio: vigente.fecha_inicio,
           fecha_fin: vigente.fecha_fin,
-          dias_restantes: vigente.dias_restantes,
-          limite_asistencias: vigente.limite_asistencias,
-          asistencias_usadas: vigente.asistencias_usadas,
+          dias_restantes: Number(vigente.dias_restantes),
+          limite_asistencias:
+            vigente.limite_asistencias === null ? null : Number(vigente.limite_asistencias),
+          asistencias_usadas: Number(vigente.asistencias_usadas),
         }
       : null,
     consentimiento: {
