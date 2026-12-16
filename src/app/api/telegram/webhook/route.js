@@ -168,9 +168,28 @@ async function manejarMensaje(updateId, message) {
     // Si Gemini (o la herramienta) lanza, derivamos a humano con el mismo
     // mecanismo atomico de derivarHumano (Task 5): si la conversacion ya
     // habia cambiado de estado por otro camino, esto simplemente no hace
-    // nada. No se manda ningun mensaje a Telegram en este caso.
+    // nada. agent.js ya reintenta los 503/429 transitorios, asi que si
+    // llega aqui es porque se agotaron los reintentos o fue otro tipo de
+    // error; avisamos al cliente en vez de dejarlo en silencio total.
     console.error('[telegram/webhook] error en procesarMensaje:', error);
-    await derivarHumano(idConversacion, 'error_ia');
+    const derivado = await derivarHumano(idConversacion, 'error_ia');
+    if (derivado) {
+      const mensajeError = 'Tuvimos un problema tecnico respondiendo de forma automatica. En breve te atiende alguien de nuestro equipo. 🙏';
+      const mensajeBot = await Mensaje.create({
+        id_conversacion: idConversacion,
+        emisor: 'BOT',
+        contenido: mensajeError,
+        fuente: 'IA',
+        entregado: false,
+        fecha_hora: new Date(),
+      });
+      try {
+        await enviarMensaje(chatId, mensajeError);
+        await mensajeBot.update({ entregado: true });
+      } catch (errorEnvio) {
+        console.error('[telegram/webhook] error enviando aviso de error a Telegram:', errorEnvio);
+      }
+    }
     return;
   }
 

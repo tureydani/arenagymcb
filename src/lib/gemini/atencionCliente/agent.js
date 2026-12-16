@@ -132,6 +132,42 @@ async function procesarMensajeDePrueba(mensaje, contexto) {
 // reales, ver Task 10).
 const MAX_PASOS_FUNCTION_CALLING = 4;
 
+// Reintentos ante sobrecarga del modelo (503 "high demand") o limite de
+// tasa (429): son errores transitorios del lado de Gemini, no de nuestro
+// codigo ni de la cuota del proyecto, y suelen resolverse solos en un par
+// de segundos. 2 reintentos (3 intentos en total) con espera creciente
+// (1s, 2s) dejan margen de sobra dentro de maxDuration=60s del webhook sin
+// arriesgar que el usuario espere demasiado.
+const REINTENTOS_GEMINI = 2;
+const ESPERA_BASE_MS = 1000;
+
+function esperar(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function llamarGeminiConReintentos(url, body) {
+  let ultimoError;
+
+  for (let intento = 0; intento <= REINTENTOS_GEMINI; intento++) {
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+
+    if (res.ok) return res;
+
+    ultimoError = new Error(`Gemini respondió ${res.status}`);
+
+    const reintentable = res.status === 503 || res.status === 429;
+    if (!reintentable || intento === REINTENTOS_GEMINI) break;
+
+    await esperar(ESPERA_BASE_MS * (intento + 1));
+  }
+
+  throw ultimoError;
+}
+
 async function llamarGemini({ idConversacion, historial, mensaje }) {
   const modelo = process.env.GEMINI_MODEL || 'gemini-3.8-flash';
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${modelo}:generateContent?key=${process.env.GEMINI_API_KEY}`;
@@ -148,19 +184,11 @@ async function llamarGemini({ idConversacion, historial, mensaje }) {
   let derivadoHumano = false;
 
   for (let paso = 0; paso < MAX_PASOS_FUNCTION_CALLING; paso++) {
-    const res = await fetch(url, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({
-        contents,
-        systemInstruction: { parts: [{ text: construirInstruccionSistema() }] },
-        tools: [{ functionDeclarations: declaraciones }],
-      }),
+    const res = await llamarGeminiConReintentos(url, {
+      contents,
+      systemInstruction: { parts: [{ text: construirInstruccionSistema() }] },
+      tools: [{ functionDeclarations: declaraciones }],
     });
-
-    if (!res.ok) {
-      throw new Error(`Gemini respondió ${res.status}`);
-    }
 
     const data = await res.json();
     const candidato = data.candidates?.[0];
