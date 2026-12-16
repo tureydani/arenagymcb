@@ -132,14 +132,17 @@ async function procesarMensajeDePrueba(mensaje, contexto) {
 // reales, ver Task 10).
 const MAX_PASOS_FUNCTION_CALLING = 4;
 
-// Reintentos ante sobrecarga del modelo (503 "high demand") o limite de
-// tasa (429): son errores transitorios del lado de Gemini, no de nuestro
-// codigo ni de la cuota del proyecto, y suelen resolverse solos en un par
-// de segundos. 2 reintentos (3 intentos en total) con espera creciente
-// (1s, 2s) dejan margen de sobra dentro de maxDuration=60s del webhook sin
-// arriesgar que el usuario espere demasiado.
-const REINTENTOS_GEMINI = 2;
+// Reintentos ante sobrecarga del modelo (503 "high demand"), limite de
+// tasa (429) o un 402 puntual de facturacion (visto una vez justo durante
+// la propagacion de un cambio de tarjeta en la cuenta de Google Cloud):
+// son errores transitorios del lado de Gemini, no de nuestro codigo, y
+// suelen resolverse solos en unos segundos. 3 reintentos (4 intentos en
+// total) con espera creciente (1s, 2s, 3s) dejan margen de sobra dentro de
+// maxDuration=60s del webhook sin arriesgar que el usuario espere
+// demasiado.
+const REINTENTOS_GEMINI = 3;
 const ESPERA_BASE_MS = 1000;
+const CODIGOS_REINTENTABLES = new Set([402, 429, 503]);
 
 function esperar(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -159,7 +162,7 @@ async function llamarGeminiConReintentos(url, body) {
 
     ultimoError = new Error(`Gemini respondió ${res.status}`);
 
-    const reintentable = res.status === 503 || res.status === 429;
+    const reintentable = CODIGOS_REINTENTABLES.has(res.status);
     if (!reintentable || intento === REINTENTOS_GEMINI) break;
 
     await esperar(ESPERA_BASE_MS * (intento + 1));
