@@ -273,10 +273,21 @@ async function llamarGemini({ idConversacion, historial, mensaje }) {
       derivadoHumano = true;
     }
 
+    // El campo "response" de functionResponse debe ser un objeto/struct:
+    // Gemini rechaza con 400 ("Proto field is not repeating, cannot start
+    // list") si se le manda un array o un valor suelto, y herramientas
+    // como consultarPlanes/consultarMaquinas devuelven arrays. Se envuelve
+    // siempre en un objeto para que el formato sea valido sin importar
+    // que tipo devuelva cada herramienta.
+    const respuestaEnvuelta =
+      resultado !== null && typeof resultado === 'object' && !Array.isArray(resultado)
+        ? resultado
+        : { resultado };
+
     contents.push({ role: 'model', parts: [{ functionCall: functionCallPart.functionCall }] });
     contents.push({
       role: 'function',
-      parts: [{ functionResponse: { name, response: resultado } }],
+      parts: [{ functionResponse: { name, response: respuestaEnvuelta } }],
     });
   }
 
