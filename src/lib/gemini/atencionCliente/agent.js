@@ -182,13 +182,28 @@ async function llamarGemini({ idConversacion, historial, mensaje }) {
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${modelo}:generateContent?key=${process.env.GEMINI_API_KEY}`;
   const contexto = { idConversacion };
 
-  const contents = [
+  // Gemini exige que los turnos alternen user/model: si el historial trae
+  // varios mensajes seguidos del mismo rol (p. ej. el cliente escribio
+  // varias veces sin que el bot respondiera, algo comun cuando quedo
+  // derivado a humano), hay que fusionarlos en un solo turno o la API
+  // responde 400 "multiturn requests alternate...".
+  const turnosCrudos = [
     ...(historial || []).map((m) => ({
       role: m.emisor === 'CLIENTE' ? 'user' : 'model',
-      parts: [{ text: m.contenido }],
+      texto: m.contenido,
     })),
-    { role: 'user', parts: [{ text: mensaje }] },
+    { role: 'user', texto: mensaje },
   ];
+
+  const contents = [];
+  for (const turno of turnosCrudos) {
+    const anterior = contents[contents.length - 1];
+    if (anterior && anterior.role === turno.role) {
+      anterior.parts[0].text += `\n${turno.texto}`;
+    } else {
+      contents.push({ role: turno.role, parts: [{ text: turno.texto }] });
+    }
+  }
 
   let derivadoHumano = false;
 
