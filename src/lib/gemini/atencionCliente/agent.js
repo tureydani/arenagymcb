@@ -284,9 +284,16 @@ async function llamarGemini({ idConversacion, historial, mensaje }) {
         ? resultado
         : { resultado };
 
-    contents.push({ role: 'model', parts: [{ functionCall: functionCallPart.functionCall }] });
+    // Se reenvia la parte completa que mando el modelo (no solo
+    // functionCall): algunos modelos adjuntan un "thoughtSignature" junto
+    // al functionCall que Gemini exige recibir de vuelta sin modificar, o
+    // responde 400 ("Function call is missing a thought_signature").
+    // Ademas, el turno con el resultado de la funcion va con role "user"
+    // (no "function": Gemini responde 400 "Role 'function' is not
+    // supported. Please use a valid role: user, model").
+    contents.push({ role: 'model', parts: [functionCallPart] });
     contents.push({
-      role: 'function',
+      role: 'user',
       parts: [{ functionResponse: { name, response: respuestaEnvuelta } }],
     });
   }
