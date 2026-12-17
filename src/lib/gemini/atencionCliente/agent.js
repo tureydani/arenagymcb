@@ -160,7 +160,13 @@ async function llamarGeminiConReintentos(url, body) {
 
     if (res.ok) return res;
 
-    ultimoError = new Error(`Gemini respondió ${res.status}`);
+    // Se incluye el cuerpo del error (acotado) en el mensaje: el codigo
+    // solo no dice por que Gemini rechazo la solicitud (ej. "Please
+    // ensure that multiturn requests alternate..." o un detalle de
+    // facturacion), y eso es justo lo que hace falta ver en los logs de
+    // produccion para diagnosticar sin adivinar.
+    const cuerpo = await res.text().catch(() => '');
+    ultimoError = new Error(`Gemini respondió ${res.status}: ${cuerpo.slice(0, 500)}`);
 
     const reintentable = CODIGOS_REINTENTABLES.has(res.status);
     if (!reintentable || intento === REINTENTOS_GEMINI) break;
