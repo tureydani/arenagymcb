@@ -144,19 +144,49 @@ const REINTENTOS_GEMINI = 3;
 const ESPERA_BASE_MS = 1000;
 const CODIGOS_REINTENTABLES = new Set([402, 429, 503]);
 
+// Presupuesto de tiempo total para toda la conversacion con Gemini (todos
+// los pasos de function-calling y todos sus reintentos). El webhook corre
+// con maxDuration=59s: sin este limite, el peor caso (4 pasos x 4 intentos
+// con backoff creciente, mas latencia de red cuando Gemini esta
+// degradado) supera facilmente esos 59s y Vercel mata la funcion sin que
+// el cliente reciba ni siquiera el aviso de fallback. 45s deja margen
+// para el resto del webhook (DB, respuesta a Telegram). Ademas, cada
+// intento individual se corta a los TIMEOUT_POR_INTENTO_MS para que una
+// sola llamada colgada no consuma todo el presupuesto.
+const PRESUPUESTO_TOTAL_MS = 45000;
+const TIMEOUT_POR_INTENTO_MS = 15000;
+
 function esperar(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-async function llamarGeminiConReintentos(url, body) {
+async function llamarGeminiConReintentos(url, body, limiteAbsoluto) {
   let ultimoError;
 
   for (let intento = 0; intento <= REINTENTOS_GEMINI; intento++) {
-    const res = await fetch(url, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(body),
-    });
+    if (Date.now() >= limiteAbsoluto) {
+      throw ultimoError || new Error('Se agoto el presupuesto de tiempo esperando a Gemini');
+    }
+
+    const controlador = new AbortController();
+    const timeoutId = setTimeout(() => controlador.abort(), TIMEOUT_POR_INTENTO_MS);
+    let res;
+    try {
+      res = await fetch(url, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+        signal: controlador.signal,
+      });
+    } catch (e) {
+      ultimoError = new Error(`Gemini no respondió a tiempo: ${e.message}`);
+      const espera = ESPERA_BASE_MS * (intento + 1);
+      if (intento === REINTENTOS_GEMINI || Date.now() + espera >= limiteAbsoluto) throw ultimoError;
+      await esperar(espera);
+      continue;
+    } finally {
+      clearTimeout(timeoutId);
+    }
 
     if (res.ok) return res;
 
@@ -171,7 +201,9 @@ async function llamarGeminiConReintentos(url, body) {
     const reintentable = CODIGOS_REINTENTABLES.has(res.status);
     if (!reintentable || intento === REINTENTOS_GEMINI) break;
 
-    await esperar(ESPERA_BASE_MS * (intento + 1));
+    const espera = ESPERA_BASE_MS * (intento + 1);
+    if (Date.now() + espera >= limiteAbsoluto) break;
+    await esperar(espera);
   }
 
   throw ultimoError;
@@ -206,13 +238,20 @@ async function llamarGemini({ idConversacion, historial, mensaje }) {
   }
 
   let derivadoHumano = false;
+  const limiteAbsoluto = Date.now() + PRESUPUESTO_TOTAL_MS;
 
   for (let paso = 0; paso < MAX_PASOS_FUNCTION_CALLING; paso++) {
-    const res = await llamarGeminiConReintentos(url, {
-      contents,
-      systemInstruction: { parts: [{ text: construirInstruccionSistema() }] },
-      tools: [{ functionDeclarations: declaraciones }],
-    });
+    if (Date.now() >= limiteAbsoluto) break;
+
+    const res = await llamarGeminiConReintentos(
+      url,
+      {
+        contents,
+        systemInstruction: { parts: [{ text: construirInstruccionSistema() }] },
+        tools: [{ functionDeclarations: declaraciones }],
+      },
+      limiteAbsoluto
+    );
 
     const data = await res.json();
     const candidato = data.candidates?.[0];
