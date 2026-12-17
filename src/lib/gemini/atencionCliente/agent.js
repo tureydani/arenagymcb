@@ -154,7 +154,7 @@ const CODIGOS_REINTENTABLES = new Set([402, 429, 503]);
 // intento individual se corta a los TIMEOUT_POR_INTENTO_MS para que una
 // sola llamada colgada no consuma todo el presupuesto.
 const PRESUPUESTO_TOTAL_MS = 45000;
-const TIMEOUT_POR_INTENTO_MS = 15000;
+const TIMEOUT_POR_INTENTO_MS = 20000;
 
 function esperar(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
