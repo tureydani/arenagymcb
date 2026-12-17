@@ -10,7 +10,7 @@ import knowledge from '@/lib/gemini/atencionCliente/config/knowledge.json';
 // mas de una llamada a Gemini (function calling, hasta
 // MAX_PASOS_FUNCTION_CALLING pasos en agent.js) y cada llamada ha tardado
 // 29-34s en pruebas reales; el limite por defecto de la funcion no alcanza.
-export const maxDuration = 60;
+export const maxDuration = 59;
 
 const CANAL = 'TELEGRAM';
 const HISTORIAL_MAX_MENSAJES = 20;
@@ -171,7 +171,7 @@ async function manejarMensaje(updateId, message) {
     // nada. agent.js ya reintenta los 503/429 transitorios, asi que si
     // llega aqui es porque se agotaron los reintentos o fue otro tipo de
     // error; avisamos al cliente en vez de dejarlo en silencio total.
-    console.error('[telegram/webhook] [build-marker-v3] error en procesarMensaje:', error.message, error);
+    console.error('[telegram/webhook] [build-marker-v4] error en procesarMensaje:', error.message, error);
     const derivado = await derivarHumano(idConversacion, 'error_ia');
     if (derivado) {
       const mensajeError = 'Tuvimos un problema tecnico respondiendo de forma automatica. En breve te atiende alguien de nuestro equipo. 🙏';
