@@ -171,7 +171,7 @@ async function manejarMensaje(updateId, message) {
     // nada. agent.js ya reintenta los 503/429 transitorios, asi que si
     // llega aqui es porque se agotaron los reintentos o fue otro tipo de
     // error; avisamos al cliente en vez de dejarlo en silencio total.
-    console.error('[telegram/webhook] error en procesarMensaje:', error);
+    console.error('[telegram/webhook] [build-marker-v3] error en procesarMensaje:', error.message, error);
     const derivado = await derivarHumano(idConversacion, 'error_ia');
     if (derivado) {
       const mensajeError = 'Tuvimos un problema tecnico respondiendo de forma automatica. En breve te atiende alguien de nuestro equipo. 🙏';
