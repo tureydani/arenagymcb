@@ -52,7 +52,7 @@ export async function POST(request) {
     if (evaluacion[campo] != null) perfilEnviado[campo] = evaluacion[campo];
   }
 
-  const catalogo = await Maquina.findAll({ where: { operativa: true }, attributes: ['id_maquina', 'nombre', 'grupo_muscular'] });
+  const catalogo = await Maquina.findAll({ where: { activo: true, operativa: true }, attributes: ['id_maquina', 'nombre', 'grupo_muscular'] });
   const resultado = await proponerRutina(perfilEnviado, catalogo.map((m) => m.toJSON()));
   const modelo_ia = process.env.GEMINI_MODEL || 'gemini-3.8-flash';
 
