@@ -395,7 +395,7 @@ CREATE INDEX ix_cumpl_item_fecha ON registros_cumplimiento (id_rutina_ejercicio,
 CREATE TABLE notificaciones (
   id_notificacion INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   id_cliente      INTEGER NOT NULL REFERENCES clientes(id_cliente),
-  tipo            VARCHAR(20) NOT NULL CHECK (tipo IN ('VENCIMIENTO_PROXIMO','MEMBRESIA_VENCIDA','RUTINA_ASIGNADA')),
+  tipo            VARCHAR(20) NOT NULL CHECK (tipo IN ('VENCIMIENTO_PROXIMO','MEMBRESIA_VENCIDA','RUTINA_ASIGNADA','MEMBRESIA_REGISTRADA','ASISTENCIA_LIMITE')),
   titulo          VARCHAR(120) NOT NULL,
   mensaje         TEXT NOT NULL,
   leida           BOOLEAN NOT NULL DEFAULT FALSE,
