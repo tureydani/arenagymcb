@@ -1,6 +1,6 @@
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect, afterEach, vi } from 'vitest';
 import { GET as cronGET } from '@/app/api/cron/vencimientos/route';
-import { Cliente, Membresia, RegistroMembresia, Notificacion } from '@/lib/db/models';
+import { Cliente, Membresia, RegistroMembresia, Notificacion, VMembresiasVigentes } from '@/lib/db/models';
 
 function req(headers: Record<string, string> = {}) {
   return new Request('http://x/api/cron/vencimientos', { headers });
@@ -42,6 +42,32 @@ describe('GET /api/cron/vencimientos', () => {
     }
   });
 
+  it('NO crea VENCIMIENTO_PROXIMO para un registro anulado, aunque sus fechas calcen', async () => {
+    const { cliente, membresia, registro } = await crearClienteConRegistro('ProximoAnulado', 3);
+    await registro.update({ anulado: true, motivo_anulacion: 'x', anulado_por: 2, anulado_at: new Date() });
+    try {
+      await cronGET(req());
+      const notif = await Notificacion.findOne({ where: { id_cliente: cliente.id_cliente, tipo: 'VENCIMIENTO_PROXIMO' } });
+      expect(notif).toBeNull();
+    } finally {
+      await Notificacion.destroy({ where: { id_cliente: cliente.id_cliente } });
+      await registro.destroy(); await membresia.destroy(); await cliente.destroy();
+    }
+  });
+
+  it('no duplica MEMBRESIA_VENCIDA si se ejecuta dos veces', async () => {
+    const { cliente, membresia, registro } = await crearClienteConRegistro('VencidaDoble', -1);
+    try {
+      await cronGET(req());
+      await cronGET(req());
+      const total = await Notificacion.count({ where: { id_cliente: cliente.id_cliente, tipo: 'MEMBRESIA_VENCIDA' } });
+      expect(total).toBe(1);
+    } finally {
+      await Notificacion.destroy({ where: { id_cliente: cliente.id_cliente } });
+      await registro.destroy(); await membresia.destroy(); await cliente.destroy();
+    }
+  });
+
   it('crea MEMBRESIA_VENCIDA para registros vencidos ayer, pero no para uno anulado', async () => {
     const { cliente, membresia, registro } = await crearClienteConRegistro('Vencida', -1);
     const anulado = await crearClienteConRegistro('VencidaAnulada', -1);
@@ -68,6 +94,53 @@ describe('GET /api/cron/vencimientos', () => {
       expect(total).toBe(1);
     } finally {
       await Notificacion.destroy({ where: { id_cliente: cliente.id_cliente } });
+      await registro.destroy(); await membresia.destroy(); await cliente.destroy();
+    }
+  });
+
+  it('si el pase de VENCIMIENTO_PROXIMO falla, el pase de MEMBRESIA_VENCIDA igual corre', async () => {
+    const { cliente, membresia, registro } = await crearClienteConRegistro('ProximoFalla', -1);
+    const spy = vi.spyOn(VMembresiasVigentes, 'findAll').mockRejectedValueOnce(new Error('fallo simulado'));
+    try {
+      const res = await cronGET(req());
+      expect(res.status).toBe(200);
+      const body = await res.json();
+      expect(body.errores.length).toBeGreaterThan(0);
+      const notif = await Notificacion.findOne({ where: { id_cliente: cliente.id_cliente, tipo: 'MEMBRESIA_VENCIDA' } });
+      expect(notif).toBeTruthy();
+    } finally {
+      spy.mockRestore();
+      await Notificacion.destroy({ where: { id_cliente: cliente.id_cliente } });
+      await registro.destroy(); await membresia.destroy(); await cliente.destroy();
+    }
+  });
+
+  it('no avisa vencimiento próximo si el cliente ya renovó (tiene otro registro vigente con fecha_fin posterior)', async () => {
+    const { cliente, membresia, registro } = await crearClienteConRegistro('YaRenovoProximo', 3);
+    const renovacion = await Membresia.create({ nombre: 'Plan YaRenovoProximoNuevo', duracion_dias: 30, precio: 50, activo: true });
+    const registroNuevo = await RegistroMembresia.create({ id_cliente: cliente.id_cliente, id_membresia: renovacion.id_membresia, registrado_por: 2 });
+    try {
+      await cronGET(req());
+      const notif = await Notificacion.findOne({ where: { id_cliente: cliente.id_cliente, tipo: 'VENCIMIENTO_PROXIMO' } });
+      expect(notif).toBeNull();
+    } finally {
+      await Notificacion.destroy({ where: { id_cliente: cliente.id_cliente } });
+      await registroNuevo.destroy(); await renovacion.destroy();
+      await registro.destroy(); await membresia.destroy(); await cliente.destroy();
+    }
+  });
+
+  it('no avisa membresía vencida si el cliente ya renovó (tiene otro registro vigente con fecha_fin posterior)', async () => {
+    const { cliente, membresia, registro } = await crearClienteConRegistro('YaRenovoVencida', -1);
+    const renovacion = await Membresia.create({ nombre: 'Plan YaRenovoVencidaNuevo', duracion_dias: 30, precio: 50, activo: true });
+    const registroNuevo = await RegistroMembresia.create({ id_cliente: cliente.id_cliente, id_membresia: renovacion.id_membresia, registrado_por: 2 });
+    try {
+      await cronGET(req());
+      const notif = await Notificacion.findOne({ where: { id_cliente: cliente.id_cliente, tipo: 'MEMBRESIA_VENCIDA' } });
+      expect(notif).toBeNull();
+    } finally {
+      await Notificacion.destroy({ where: { id_cliente: cliente.id_cliente } });
+      await registroNuevo.destroy(); await renovacion.destroy();
       await registro.destroy(); await membresia.destroy(); await cliente.destroy();
     }
   });

@@ -1,4 +1,4 @@
-import { describe, it, expect, afterAll } from 'vitest';
+import { describe, it, expect, afterAll, vi } from 'vitest';
 import { GET as asistenciasGET, POST as asistenciasPOST } from '@/app/api/asistencias/route';
 import { PATCH as anularPATCH } from '@/app/api/asistencias/[id]/anular/route';
 import { Cliente, RegistroMembresia, Asistencia, Membresia, Notificacion } from '@/lib/db/models';
@@ -271,5 +271,62 @@ describe('POST /api/asistencias — aviso de límite de accesos', () => {
     await registro.destroy();
     await cliente.destroy();
     await membresia.destroy();
+  });
+
+  it('calcula bien los restantes cuando ya hay accesos usados (asistencias_usadas llega como string de Postgres)', async () => {
+    const membresia = await Membresia.create({
+      nombre: 'Pase 12', duracion_dias: 30, precio: 100, limite_asistencias: 12, activo: true,
+    });
+    const cliente = await Cliente.create({
+      nombre: 'Asistencia', apellido: 'ConHistorial', telefono: `7008${String(Math.floor(Math.random() * 10000)).padStart(4, '0')}`,
+      fecha_nacimiento: '1990-01-01', registrado_por: 2,
+    });
+    const registro = await RegistroMembresia.create({ id_cliente: cliente.id_cliente, id_membresia: membresia.id_membresia, registrado_por: 2 });
+    // Un acceso previo (de "ayer"), para que asistencias_usadas sea 1 antes del check-in de hoy.
+    const ayer = new Date(); ayer.setUTCDate(ayer.getUTCDate() - 1);
+    await Asistencia.create({ id_cliente: cliente.id_cliente, id_registro: registro.id_registro, fecha_hora: ayer, metodo: 'MANUAL', id_personal: 2 });
+
+    const token = await tokenPara(['RECEPCION'], ID_RECEPCION);
+    const res = await asistenciasPOST(
+      reqBody('http://x/api/asistencias', 'POST', token, { id_cliente: cliente.id_cliente, metodo: 'MANUAL' })
+    );
+    expect(res.status).toBe(201);
+
+    // 12 - (1 usada + 1 de hoy) = 10 restantes: no debe generar ningún aviso.
+    const notif = await Notificacion.findOne({ where: { id_cliente: cliente.id_cliente, tipo: 'ASISTENCIA_LIMITE' } });
+    expect(notif).toBeNull();
+
+    await Asistencia.destroy({ where: { id_cliente: cliente.id_cliente } });
+    await registro.destroy();
+    await cliente.destroy();
+    await membresia.destroy();
+  });
+
+  it('una falla al crear el aviso de límite no debe romper el check-in (sigue siendo 201)', async () => {
+    const membresia = await Membresia.create({
+      nombre: 'Pase 2b', duracion_dias: 30, precio: 50, limite_asistencias: 2, activo: true,
+    });
+    const cliente = await Cliente.create({
+      nombre: 'Asistencia', apellido: 'AvisoFalla', telefono: `7009${String(Math.floor(Math.random() * 10000)).padStart(4, '0')}`,
+      fecha_nacimiento: '1990-01-01', registrado_por: 2,
+    });
+    const registro = await RegistroMembresia.create({ id_cliente: cliente.id_cliente, id_membresia: membresia.id_membresia, registrado_por: 2 });
+    const token = await tokenPara(['RECEPCION'], ID_RECEPCION);
+
+    const spy = vi.spyOn(Notificacion, 'findOrCreate').mockRejectedValueOnce(new Error('fallo simulado al crear la notificación'));
+    try {
+      const res = await asistenciasPOST(
+        reqBody('http://x/api/asistencias', 'POST', token, { id_cliente: cliente.id_cliente, metodo: 'MANUAL' })
+      );
+      expect(res.status).toBe(201);
+      const asistencia = await Asistencia.findOne({ where: { id_cliente: cliente.id_cliente } });
+      expect(asistencia).toBeTruthy();
+    } finally {
+      spy.mockRestore();
+      await Asistencia.destroy({ where: { id_cliente: cliente.id_cliente } });
+      await registro.destroy();
+      await cliente.destroy();
+      await membresia.destroy();
+    }
   });
 });

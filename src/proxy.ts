@@ -12,6 +12,9 @@ const RUTAS_PUBLICAS = [
   // Telegram no manda un token de personal/cliente; el webhook tiene su
   // propia proteccion con TELEGRAM_WEBHOOK_SECRET (ver route.js).
   '/api/telegram/webhook',
+  // Vercel Cron Jobs manda Authorization: Bearer $CRON_SECRET, no un JWT de
+  // personal/cliente; la ruta tiene su propia proteccion (ver route.js).
+  '/api/cron/vencimientos',
 ];
 
 function withCors(response: NextResponse) {

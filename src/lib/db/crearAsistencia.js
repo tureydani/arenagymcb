@@ -34,20 +34,28 @@ export async function crearAsistencia({ id_cliente, metodo, id_personal }) {
   }
 
   if (vigente.limite_asistencias) {
-    const restantes = vigente.limite_asistencias - (vigente.asistencias_usadas + 1);
+    // asistencias_usadas viene de un count(*) (bigint) en la vista; pg lo
+    // entrega como string, y sin Number() la suma de abajo concatena texto
+    // en vez de sumar.
+    const restantes = vigente.limite_asistencias - (Number(vigente.asistencias_usadas) + 1);
     if (restantes === 0 || restantes === 1) {
-      await Notificacion.findOrCreate({
-        where: { clave_dedup: `ASIST-LIM-${restantes}-${vigente.id_registro}` },
-        defaults: {
-          id_cliente,
-          tipo: 'ASISTENCIA_LIMITE',
-          titulo: restantes === 0 ? 'Alcanzaste el límite de tu plan' : 'Te queda 1 acceso',
-          mensaje: restantes === 0
-            ? 'Usaste todos los accesos de tu plan. Renueva para seguir entrenando.'
-            : 'Te queda 1 acceso en tu plan. Después de usarlo, renueva para seguir entrenando.',
-          clave_dedup: `ASIST-LIM-${restantes}-${vigente.id_registro}`,
-        },
-      });
+      try {
+        await Notificacion.findOrCreate({
+          where: { clave_dedup: `ASIST-LIM-${restantes}-${vigente.id_registro}` },
+          defaults: {
+            id_cliente,
+            tipo: 'ASISTENCIA_LIMITE',
+            titulo: restantes === 0 ? 'Alcanzaste el límite de tu plan' : 'Te queda 1 acceso',
+            mensaje: restantes === 0
+              ? 'Usaste todos los accesos de tu plan. Renueva para seguir entrenando.'
+              : 'Te queda 1 acceso en tu plan. Después de usarlo, renueva para seguir entrenando.',
+            clave_dedup: `ASIST-LIM-${restantes}-${vigente.id_registro}`,
+          },
+        });
+      } catch (err) {
+        // La asistencia ya quedó registrada; el aviso es secundario al check-in.
+        console.error('[crearAsistencia] no se pudo crear el aviso ASISTENCIA_LIMITE:', err);
+      }
     }
   }
 

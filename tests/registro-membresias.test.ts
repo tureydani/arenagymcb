@@ -179,13 +179,14 @@ describe('POST /api/registro-membresias', () => {
   it('con pago y sin jornada abierta (409): no deja un aviso MEMBRESIA_REGISTRADA huérfano', async () => {
     const token = await tokenPara(['RECEPCION'], ID_RECEPCION);
     const cliente = await crearCliente('SinJornadaAviso');
-    await registroPOST(
+    const res = await registroPOST(
       reqBody('http://x/api/registro-membresias', 'POST', token, {
         id_cliente: cliente.id_cliente,
         id_membresia: ID_MEMBRESIA,
         pago: { monto: 100, canal_cobro: 'EFECTIVO' },
       })
     );
+    expect(res.status).toBe(409);
     const notif = await Notificacion.findOne({ where: { id_cliente: cliente.id_cliente, tipo: 'MEMBRESIA_REGISTRADA' } });
     expect(notif).toBeNull();
   });
