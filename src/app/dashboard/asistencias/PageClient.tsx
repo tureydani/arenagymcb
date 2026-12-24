@@ -15,6 +15,7 @@ import RowActionButton from '@/components/ui/RowActionButton';
 import { IconBan } from '@/components/ui/icons';
 import { usePersonal } from '@/app/dashboard/DashboardShell';
 import { tienePermiso } from '@/lib/auth/permisos';
+import LectorQR from './LectorQR';
 
 type Asistencia = {
   id_asistencia: number;
@@ -32,7 +33,7 @@ function mensajeError(err: unknown): string {
 }
 
 export default function AsistenciasPage() {
-  const { filas, total, page, limit, q, cargando, setPage, buscar, crear, cerrar } =
+  const { filas, total, page, limit, q, cargando, setPage, buscar, crear, cerrar, recargar } =
     useCrudResource<Asistencia>('asistencias');
   const { mostrar } = useToast();
   const { roles } = usePersonal();
@@ -40,6 +41,7 @@ export default function AsistenciasPage() {
   const puedeAnular = tienePermiso(roles, 'asistencias', 'anular');
 
   const [modalAbierto, setModalAbierto] = useState(false);
+  const [modo, setModo] = useState<'MANUAL' | 'QR'>('MANUAL');
   const [anulando, setAnulando] = useState<Asistencia | null>(null);
   const [clientes, setClientes] = useState<OpcionCliente[]>([]);
 
@@ -68,6 +70,12 @@ export default function AsistenciasPage() {
     } catch (err) {
       mostrar(mensajeError(err), 'error');
     }
+  }
+
+  function qrRegistrada() {
+    mostrar('Asistencia registrada');
+    setModalAbierto(false);
+    recargar();
   }
 
   async function anular(motivo?: string) {
@@ -109,7 +117,16 @@ export default function AsistenciasPage() {
           <h1 className="font-display text-xl font-semibold">Asistencias</h1>
           <p className="text-sm text-[var(--text-secondary)]">{total} asistencias registradas</p>
         </div>
-        {puedeCrear && <Button onClick={() => setModalAbierto(true)}>+ Registrar asistencia</Button>}
+        {puedeCrear && (
+          <Button
+            onClick={() => {
+              setModo('MANUAL');
+              setModalAbierto(true);
+            }}
+          >
+            + Registrar asistencia
+          </Button>
+        )}
       </div>
 
       <div className="mt-4">
@@ -136,34 +153,58 @@ export default function AsistenciasPage() {
 
       {modalAbierto && (
         <Modal titulo="Registrar asistencia" onClose={() => setModalAbierto(false)}>
-          <form onSubmit={handleSubmit} className="flex flex-col gap-3">
-            <FormField label="Cliente">
-              <select name="id_cliente" required className={inputClass}>
-                <option value="">Selecciona un cliente</option>
-                {clientes.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.nombre}
-                  </option>
-                ))}
-              </select>
-            </FormField>
-            <FormField label="Método">
-              <select name="metodo" required defaultValue="MANUAL" className={inputClass}>
-                <option value="MANUAL">Manual</option>
-                <option value="QR">QR</option>
-              </select>
-            </FormField>
-            <p className="text-xs text-[var(--text-secondary)]">
-              Solo se puede registrar si el cliente tiene una membresía vigente y no ha marcado asistencia hoy.
-            </p>
+          <div className="mb-3 flex gap-2">
+            <button
+              type="button"
+              onClick={() => setModo('MANUAL')}
+              className={`rounded-md px-3 py-1.5 text-sm font-medium ${
+                modo === 'MANUAL'
+                  ? 'bg-[var(--accent-bg)] text-[var(--accent)]'
+                  : 'text-[var(--text-secondary)] hover:bg-[var(--background)]'
+              }`}
+            >
+              Manual
+            </button>
+            <button
+              type="button"
+              onClick={() => setModo('QR')}
+              className={`rounded-md px-3 py-1.5 text-sm font-medium ${
+                modo === 'QR'
+                  ? 'bg-[var(--accent-bg)] text-[var(--accent)]'
+                  : 'text-[var(--text-secondary)] hover:bg-[var(--background)]'
+              }`}
+            >
+              Escanear QR
+            </button>
+          </div>
 
-            <div className="mt-2 flex justify-end gap-2">
-              <Button variante="secondary" onClick={() => setModalAbierto(false)}>
-                Cancelar
-              </Button>
-              <Button type="submit">Registrar</Button>
-            </div>
-          </form>
+          {modo === 'MANUAL' ? (
+            <form onSubmit={handleSubmit} className="flex flex-col gap-3">
+              <FormField label="Cliente">
+                <select name="id_cliente" required className={inputClass}>
+                  <option value="">Selecciona un cliente</option>
+                  {clientes.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.nombre}
+                    </option>
+                  ))}
+                </select>
+              </FormField>
+              <input type="hidden" name="metodo" value="MANUAL" />
+              <p className="text-xs text-[var(--text-secondary)]">
+                Solo se puede registrar si el cliente tiene una membresía vigente y no ha marcado asistencia hoy.
+              </p>
+
+              <div className="mt-2 flex justify-end gap-2">
+                <Button variante="secondary" onClick={() => setModalAbierto(false)}>
+                  Cancelar
+                </Button>
+                <Button type="submit">Registrar</Button>
+              </div>
+            </form>
+          ) : (
+            <LectorQR onRegistrada={qrRegistrada} onError={(msg) => mostrar(msg, 'error')} />
+          )}
         </Modal>
       )}
 
