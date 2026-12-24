@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import sequelize from '@/lib/db/sequelize';
-import { RegistroMembresia, VMembresiasVigentes, Pago, JornadaCaja } from '@/lib/db/models';
+import { RegistroMembresia, VMembresiasVigentes, Pago, JornadaCaja, Membresia, Notificacion } from '@/lib/db/models';
 import { listarPaginado } from '@/lib/db/listarPaginado';
 import { verificarAuthPersonal, exigirPermiso } from '@/lib/auth/personalAuth';
 import { respuestaErrorDb } from '@/lib/db/errores';
@@ -58,6 +58,19 @@ export async function POST(request) {
         },
         { transaction: t }
       );
+
+      const plan = await Membresia.findByPk(id_membresia, { transaction: t });
+      await Notificacion.findOrCreate({
+        where: { clave_dedup: `INSCRIPCION-${registro.id_registro}` },
+        defaults: {
+          id_cliente,
+          tipo: 'MEMBRESIA_REGISTRADA',
+          titulo: '¡Membresía registrada!',
+          mensaje: `Tu plan ${plan.nombre} quedó activo hasta el ${registro.fecha_fin}.`,
+          clave_dedup: `INSCRIPCION-${registro.id_registro}`,
+        },
+        transaction: t,
+      });
 
       let pagoCreado = null;
       if (pago) {
