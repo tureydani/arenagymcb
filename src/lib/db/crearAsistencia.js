@@ -1,4 +1,4 @@
-import { Asistencia, VMembresiasVigentes } from './models';
+import { Asistencia, VMembresiasVigentes, Notificacion } from './models';
 
 export class ErrorAsistencia extends Error {
   constructor(message, status) {
@@ -20,8 +20,9 @@ export async function crearAsistencia({ id_cliente, metodo, id_personal }) {
     throw new ErrorAsistencia('El cliente ya alcanzó el límite de asistencias de su plan', 409);
   }
 
+  let asistencia;
   try {
-    return await Asistencia.create({
+    asistencia = await Asistencia.create({
       id_cliente,
       id_registro: vigente.id_registro,
       metodo,
@@ -31,4 +32,24 @@ export async function crearAsistencia({ id_cliente, metodo, id_personal }) {
   } catch {
     throw new ErrorAsistencia('El cliente ya tiene una asistencia registrada hoy', 409);
   }
+
+  if (vigente.limite_asistencias) {
+    const restantes = vigente.limite_asistencias - (vigente.asistencias_usadas + 1);
+    if (restantes === 0 || restantes === 1) {
+      await Notificacion.findOrCreate({
+        where: { clave_dedup: `ASIST-LIM-${restantes}-${vigente.id_registro}` },
+        defaults: {
+          id_cliente,
+          tipo: 'ASISTENCIA_LIMITE',
+          titulo: restantes === 0 ? 'Alcanzaste el límite de tu plan' : 'Te queda 1 acceso',
+          mensaje: restantes === 0
+            ? 'Usaste todos los accesos de tu plan. Renueva para seguir entrenando.'
+            : 'Te queda 1 acceso en tu plan. Después de usarlo, renueva para seguir entrenando.',
+          clave_dedup: `ASIST-LIM-${restantes}-${vigente.id_registro}`,
+        },
+      });
+    }
+  }
+
+  return asistencia;
 }
