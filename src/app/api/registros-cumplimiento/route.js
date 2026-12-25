@@ -20,7 +20,7 @@ export async function GET(request) {
       {
         model: RutinaEjercicio,
         as: 'ejercicio',
-        attributes: ['dia', 'orden'],
+        attributes: ['dia', 'orden', 'ejercicio', 'series', 'repeticiones'],
         required: !!idRutina,
         where: idRutina ? { id_rutina: idRutina } : undefined,
         include: [
