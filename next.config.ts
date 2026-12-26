@@ -18,7 +18,12 @@ const nextConfig: NextConfig = {
   // ("Please install pg package manually"). Los mantenemos como
   // dependencias externas para que se resuelvan normalmente desde
   // node_modules en el entorno serverless.
-  serverExternalPackages: ["sequelize", "pg", "pg-hstore"],
+  // pdfkit resuelve sus fuentes estándar (Helvetica, etc.) con require()
+  // dinámico sobre su propia carpeta "standard-fonts"; si el bundler lo
+  // empaqueta, esa carpeta deja de existir en el runtime y pdfkit lanza
+  // "Cannot load the standard font ... which is not available once pdfkit
+  // is bundled into another file" (500 al exportar el PDF de cierre de caja).
+  serverExternalPackages: ["sequelize", "pg", "pg-hstore", "pdfkit"],
 };
 
 export default nextConfig;
