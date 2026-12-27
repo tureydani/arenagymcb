@@ -59,8 +59,12 @@ describe('Ventana de Rutinas: generar propuesta IA y aceptarla/rechazarla', () =
     const r2 = await propuestasPOST(req('POST', 'http://x/api/propuestas-rutina', token, { id_evaluacion: evaluacion.id_evaluacion }));
     expect(r1.status).toBe(201);
     expect(r2.status).toBe(201);
-    propuestaAceptada = (await r1.json()).id_propuesta;
-    propuestaRechazada = (await r2.json()).id_propuesta;
+    const b1 = await r1.json();
+    const b2 = await r2.json();
+    expect(b1.estado).toBe('PENDIENTE');
+    expect(b2.estado).toBe('PENDIENTE');
+    propuestaAceptada = b1.id_propuesta;
+    propuestaRechazada = b2.id_propuesta;
   });
 
   it('GET /propuestas-rutina?id_cliente= devuelve solo las de este cliente (paso del modal "Ver propuestas IA")', async () => {
@@ -96,5 +100,15 @@ describe('Ventana de Rutinas: generar propuesta IA y aceptarla/rechazarla', () =
     const delCliente = activas.filter((r) => r.id_cliente === cliente.id_cliente);
     expect(delCliente).toHaveLength(1);
     expect(delCliente[0].id_rutina).toBe(rutinaNueva);
+
+    // Sin filtro de estado (como la pide la tabla de Rutinas), la vieja debe
+    // aparecer ARCHIVADA y la nueva ACTIVA — no solo ausente/presente del
+    // listado filtrado de arriba.
+    const listaCompleta = await rutinasGET(req('GET', 'http://x/api/rutinas?limit=100', token));
+    const todas = (await listaCompleta.json()).data as { id_rutina: number; id_cliente: number; estado: string }[];
+    const vieja = todas.find((r) => r.id_rutina === rutinaVieja.id_rutina);
+    const nueva = todas.find((r) => r.id_rutina === rutinaNueva);
+    expect(vieja?.estado).toBe('ARCHIVADA');
+    expect(nueva?.estado).toBe('ACTIVA');
   });
 });

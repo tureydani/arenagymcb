@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import api from '@/utils/api';
 import { useCrudResource } from '@/hooks/useCrudResource';
 import { useToast } from '@/components/ui/Toast';
@@ -61,6 +61,7 @@ type Propuesta = {
   estado: 'PENDIENTE' | 'ACEPTADA' | 'MODIFICADA' | 'RECHAZADA' | 'ERROR_IA';
   respuesta_ia: { ejercicios?: EjercicioPropuesto[]; error?: string };
   fecha_solicitud: string;
+  cliente?: { nombre: string; apellido: string };
 };
 
 type ItemForm = {
@@ -130,11 +131,19 @@ export default function RutinasPage() {
   const [generandoPara, setGenerandoPara] = useState<Rutina | null>(null);
   const [evaluacionesDisponibles, setEvaluacionesDisponibles] = useState<EvaluacionOpcion[]>([]);
   const [cargandoEvaluaciones, setCargandoEvaluaciones] = useState(false);
+  const [errorEvaluaciones, setErrorEvaluaciones] = useState<string | null>(null);
   const [solicitandoEvaluacionId, setSolicitandoEvaluacionId] = useState<number | null>(null);
+  // Qué id_cliente pidió la carga de evaluaciones más reciente: una respuesta
+  // de un cliente ya no vigente (modal cerrado y reabierto para otro cliente
+  // antes de que la petición anterior resuelva) se descarta en vez de
+  // mostrarse bajo el nombre del cliente equivocado.
+  const idClienteEvaluacionesRef = useRef<number | null>(null);
 
   const [viendoPropuestasDe, setViendoPropuestasDe] = useState<Rutina | null>(null);
   const [propuestas, setPropuestas] = useState<Propuesta[]>([]);
   const [cargandoPropuestas, setCargandoPropuestas] = useState(false);
+  const [errorPropuestas, setErrorPropuestas] = useState<string | null>(null);
+  const idClientePropuestasRef = useRef<number | null>(null);
 
   const [revisando, setRevisando] = useState<Propuesta | null>(null);
   const [cumpleRubrica, setCumpleRubrica] = useState<boolean | null>(null);
@@ -150,23 +159,32 @@ export default function RutinasPage() {
   }
 
   async function abrirGenerarPropuesta(r: Rutina) {
+    idClienteEvaluacionesRef.current = r.id_cliente;
     setGenerandoPara(r);
+    setEvaluacionesDisponibles([]);
+    setErrorEvaluaciones(null);
     setCargandoEvaluaciones(true);
     try {
       const { data } = await api.get('/evaluaciones', { params: { id_cliente: r.id_cliente, limit: 50 } });
+      if (idClienteEvaluacionesRef.current !== r.id_cliente) return; // una petición más nueva ya la reemplazó
       setEvaluacionesDisponibles(data.data);
     } catch (err) {
-      mostrar(mensajeError(err), 'error');
+      if (idClienteEvaluacionesRef.current !== r.id_cliente) return;
+      setErrorEvaluaciones(mensajeError(err));
     } finally {
-      setCargandoEvaluaciones(false);
+      if (idClienteEvaluacionesRef.current === r.id_cliente) setCargandoEvaluaciones(false);
     }
   }
 
   async function solicitarPropuesta(idEvaluacion: number) {
     setSolicitandoEvaluacionId(idEvaluacion);
     try {
-      await api.post('/propuestas-rutina', { id_evaluacion: idEvaluacion });
-      mostrar('Propuesta solicitada. Revísala en "Ver propuestas IA".');
+      const { data } = await api.post('/propuestas-rutina', { id_evaluacion: idEvaluacion });
+      if (data.estado === 'ERROR_IA') {
+        mostrar(data.respuesta_ia?.error ?? 'La IA no pudo generar una propuesta válida.', 'error');
+      } else {
+        mostrar('Propuesta solicitada. Revísala en "Ver propuestas IA".');
+      }
       setGenerandoPara(null);
     } catch (err) {
       mostrar(mensajeError(err), 'error');
@@ -176,14 +194,19 @@ export default function RutinasPage() {
   }
 
   async function cargarPropuestas(idCliente: number) {
+    idClientePropuestasRef.current = idCliente;
+    setPropuestas([]);
+    setErrorPropuestas(null);
     setCargandoPropuestas(true);
     try {
       const { data } = await api.get('/propuestas-rutina', { params: { id_cliente: idCliente } });
+      if (idClientePropuestasRef.current !== idCliente) return; // una petición más nueva ya la reemplazó
       setPropuestas(data);
     } catch (err) {
-      mostrar(mensajeError(err), 'error');
+      if (idClientePropuestasRef.current !== idCliente) return;
+      setErrorPropuestas(mensajeError(err));
     } finally {
-      setCargandoPropuestas(false);
+      if (idClientePropuestasRef.current === idCliente) setCargandoPropuestas(false);
     }
   }
 
@@ -541,12 +564,14 @@ export default function RutinasPage() {
         >
           {cargandoEvaluaciones ? (
             <p className="text-sm text-[var(--text-secondary)]">Cargando evaluaciones…</p>
+          ) : errorEvaluaciones ? (
+            <p className="text-sm text-[var(--danger)]">{errorEvaluaciones}</p>
           ) : evaluacionesDisponibles.length === 0 ? (
             <p className="text-sm text-[var(--text-secondary)]">
               Este cliente no tiene evaluaciones registradas. Crea una evaluación primero en la sección Evaluaciones.
             </p>
           ) : (
-            <div className="flex flex-col gap-2">
+            <div className="flex max-h-[60vh] flex-col gap-2 overflow-y-auto">
               {evaluacionesDisponibles.map((ev) => (
                 <div key={ev.id_evaluacion} className="flex items-center justify-between rounded-md border border-[var(--surface-border)] p-2">
                   <span className="text-sm">
@@ -570,10 +595,12 @@ export default function RutinasPage() {
         >
           {cargandoPropuestas ? (
             <p className="text-sm text-[var(--text-secondary)]">Cargando…</p>
+          ) : errorPropuestas ? (
+            <p className="text-sm text-[var(--danger)]">{errorPropuestas}</p>
           ) : propuestas.length === 0 ? (
             <p className="text-sm text-[var(--text-secondary)]">Este cliente no tiene propuestas generadas.</p>
           ) : (
-            <div className="flex flex-col gap-2">
+            <div className="flex max-h-[60vh] flex-col gap-2 overflow-y-auto">
               {propuestas.map((p) => (
                 <div key={p.id_propuesta} className="flex items-center justify-between rounded-md border border-[var(--surface-border)] p-2">
                   <div>
@@ -600,14 +627,19 @@ export default function RutinasPage() {
         for (const ej of revisando.respuesta_ia.ejercicios ?? []) {
           porDia.set(ej.dia, [...(porDia.get(ej.dia) ?? []), ej]);
         }
+        const tituloCliente = revisando.cliente ? ` — ${revisando.cliente.nombre} ${revisando.cliente.apellido}` : '';
         return (
-          <Modal titulo={`Revisar propuesta #${revisando.id_propuesta}`} onClose={() => setRevisando(null)} ancho="max-w-lg">
+          <Modal
+            titulo={`Revisar propuesta #${revisando.id_propuesta}${tituloCliente}`}
+            onClose={() => setRevisando(null)}
+            ancho="max-w-lg"
+          >
             {esError ? (
               <p className="rounded-md bg-[var(--danger-bg)] p-3 text-sm text-[var(--danger)]">
                 {revisando.respuesta_ia.error ?? 'La IA no pudo generar una propuesta válida.'}
               </p>
             ) : (
-              <div className="flex flex-col gap-3">
+              <div className="flex max-h-[55vh] flex-col gap-3 overflow-y-auto">
                 {DIAS.filter((d) => porDia.has(d)).map((dia) => (
                   <div key={dia}>
                     <p className="text-sm font-medium">{DIAS_LABEL[dia]}</p>
