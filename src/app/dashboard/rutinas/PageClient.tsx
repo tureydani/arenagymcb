@@ -12,7 +12,7 @@ import Modal from '@/components/ui/Modal';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import FormField, { inputClass } from '@/components/ui/FormField';
 import RowActionButton from '@/components/ui/RowActionButton';
-import { IconBan, IconEye, IconPencil } from '@/components/ui/icons';
+import { IconBan, IconEye, IconPencil, IconSparkles } from '@/components/ui/icons';
 
 type Rutina = {
   id_rutina: number;
@@ -111,12 +111,43 @@ export default function RutinasPage() {
   const [objetivo, setObjetivo] = useState('');
   const [items, setItems] = useState<ItemForm[]>([itemVacio(1)]);
 
+  const [generandoPara, setGenerandoPara] = useState<Rutina | null>(null);
+  const [evaluacionesDisponibles, setEvaluacionesDisponibles] = useState<EvaluacionOpcion[]>([]);
+  const [cargandoEvaluaciones, setCargandoEvaluaciones] = useState(false);
+  const [solicitandoEvaluacionId, setSolicitandoEvaluacionId] = useState<number | null>(null);
+
   function abrirModal() {
     setIdCliente('');
     setNombre('');
     setObjetivo('');
     setItems([itemVacio(1)]);
     setModalAbierto(true);
+  }
+
+  async function abrirGenerarPropuesta(r: Rutina) {
+    setGenerandoPara(r);
+    setCargandoEvaluaciones(true);
+    try {
+      const { data } = await api.get('/evaluaciones', { params: { id_cliente: r.id_cliente, limit: 50 } });
+      setEvaluacionesDisponibles(data.data);
+    } catch (err) {
+      mostrar(mensajeError(err), 'error');
+    } finally {
+      setCargandoEvaluaciones(false);
+    }
+  }
+
+  async function solicitarPropuesta(idEvaluacion: number) {
+    setSolicitandoEvaluacionId(idEvaluacion);
+    try {
+      await api.post('/propuestas-rutina', { id_evaluacion: idEvaluacion });
+      mostrar('Propuesta solicitada. Revísala en "Ver propuestas IA".');
+      setGenerandoPara(null);
+    } catch (err) {
+      mostrar(mensajeError(err), 'error');
+    } finally {
+      setSolicitandoEvaluacionId(null);
+    }
   }
 
   useEffect(() => {
@@ -284,6 +315,9 @@ export default function RutinasPage() {
               <RowActionButton titulo="Ver detalle" onClick={() => verDetalle(r)}>
                 <IconEye />
               </RowActionButton>
+              <RowActionButton titulo="Generar propuesta con IA" onClick={() => abrirGenerarPropuesta(r)}>
+                <IconSparkles />
+              </RowActionButton>
               <RowActionButton titulo="Editar nombre/objetivo" onClick={() => setEditando(r)}>
                 <IconPencil />
               </RowActionButton>
@@ -410,6 +444,35 @@ export default function RutinasPage() {
               <Button type="submit">Crear rutina</Button>
             </div>
           </form>
+        </Modal>
+      )}
+
+      {generandoPara && (
+        <Modal
+          titulo={`Generar propuesta con IA — ${generandoPara.cliente.nombre} ${generandoPara.cliente.apellido}`}
+          onClose={() => setGenerandoPara(null)}
+          ancho="max-w-md"
+        >
+          {cargandoEvaluaciones ? (
+            <p className="text-sm text-[var(--text-secondary)]">Cargando evaluaciones…</p>
+          ) : evaluacionesDisponibles.length === 0 ? (
+            <p className="text-sm text-[var(--text-secondary)]">
+              Este cliente no tiene evaluaciones registradas. Crea una evaluación primero en la sección Evaluaciones.
+            </p>
+          ) : (
+            <div className="flex flex-col gap-2">
+              {evaluacionesDisponibles.map((ev) => (
+                <div key={ev.id_evaluacion} className="flex items-center justify-between rounded-md border border-[var(--surface-border)] p-2">
+                  <span className="text-sm">
+                    {ev.fecha} {ev.enfoque ? `· ${ev.enfoque}` : ''}
+                  </span>
+                  <Button onClick={() => solicitarPropuesta(ev.id_evaluacion)} disabled={solicitandoEvaluacionId !== null}>
+                    {solicitandoEvaluacionId === ev.id_evaluacion ? 'Solicitando…' : 'Solicitar'}
+                  </Button>
+                </div>
+              ))}
+            </div>
+          )}
         </Modal>
       )}
 
