@@ -136,6 +136,11 @@ export default function RutinasPage() {
   const [propuestas, setPropuestas] = useState<Propuesta[]>([]);
   const [cargandoPropuestas, setCargandoPropuestas] = useState(false);
 
+  const [revisando, setRevisando] = useState<Propuesta | null>(null);
+  const [cumpleRubrica, setCumpleRubrica] = useState<boolean | null>(null);
+  const [procesandoRevision, setProcesandoRevision] = useState(false);
+  const [rechazandoPropuesta, setRechazandoPropuesta] = useState(false);
+
   function abrirModal() {
     setIdCliente('');
     setNombre('');
@@ -187,8 +192,45 @@ export default function RutinasPage() {
     cargarPropuestas(r.id_cliente);
   }
 
-  function abrirRevisar(_p: Propuesta) {
-    // Reemplazado por la implementación completa en la Task 6.
+  function abrirRevisar(p: Propuesta) {
+    setRevisando(p);
+    setCumpleRubrica(null);
+  }
+
+  async function aceptarPropuesta() {
+    if (!revisando) return;
+    setProcesandoRevision(true);
+    try {
+      await api.patch(`/propuestas-rutina/${revisando.id_propuesta}/revisar`, {
+        decision: 'ACEPTAR',
+        cumple_rubrica: cumpleRubrica,
+      });
+      mostrar('Rutina asignada correctamente');
+      setRevisando(null);
+      setViendoPropuestasDe(null);
+      await recargar();
+    } catch (err) {
+      mostrar(mensajeError(err), 'error');
+    } finally {
+      setProcesandoRevision(false);
+    }
+  }
+
+  async function rechazarPropuesta(motivo?: string) {
+    if (!revisando) return;
+    try {
+      await api.patch(`/propuestas-rutina/${revisando.id_propuesta}/revisar`, {
+        decision: 'RECHAZAR',
+        motivo_rechazo: motivo,
+        cumple_rubrica: cumpleRubrica,
+      });
+      mostrar('Propuesta rechazada');
+      const idCliente = revisando.id_cliente;
+      setRevisando(null);
+      await cargarPropuestas(idCliente);
+    } catch (err) {
+      mostrar(mensajeError(err), 'error');
+    }
   }
 
   useEffect(() => {
@@ -550,6 +592,69 @@ export default function RutinasPage() {
             </div>
           )}
         </Modal>
+      )}
+
+      {revisando && (() => {
+        const esError = revisando.estado === 'ERROR_IA';
+        const porDia = new Map<number, EjercicioPropuesto[]>();
+        for (const ej of revisando.respuesta_ia.ejercicios ?? []) {
+          porDia.set(ej.dia, [...(porDia.get(ej.dia) ?? []), ej]);
+        }
+        return (
+          <Modal titulo={`Revisar propuesta #${revisando.id_propuesta}`} onClose={() => setRevisando(null)} ancho="max-w-lg">
+            {esError ? (
+              <p className="rounded-md bg-[var(--danger-bg)] p-3 text-sm text-[var(--danger)]">
+                {revisando.respuesta_ia.error ?? 'La IA no pudo generar una propuesta válida.'}
+              </p>
+            ) : (
+              <div className="flex flex-col gap-3">
+                {DIAS.filter((d) => porDia.has(d)).map((dia) => (
+                  <div key={dia}>
+                    <p className="text-sm font-medium">{DIAS_LABEL[dia]}</p>
+                    {porDia
+                      .get(dia)!
+                      .sort((a, b) => a.orden - b.orden)
+                      .map((ej, i) => (
+                        <p key={i} className="text-sm text-[var(--text-secondary)]">
+                          {ej.orden}. {maquinas.find((m) => m.id_maquina === ej.id_maquina)?.nombre ?? `Máquina #${ej.id_maquina}`} —{' '}
+                          {ej.series}x{ej.repeticiones}
+                        </p>
+                      ))}
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {!esError && (
+              <label className="mt-4 flex items-center gap-2 text-sm">
+                <input type="checkbox" checked={cumpleRubrica ?? false} onChange={(e) => setCumpleRubrica(e.target.checked)} />
+                Cumple la rúbrica de calidad
+              </label>
+            )}
+
+            <div className="mt-4 flex justify-end gap-2">
+              <Button variante="secondary" onClick={() => setRechazandoPropuesta(true)}>
+                Rechazar
+              </Button>
+              {!esError && (
+                <Button onClick={aceptarPropuesta} disabled={procesandoRevision}>
+                  {procesandoRevision ? 'Asignando…' : 'Aceptar y asignar rutina'}
+                </Button>
+              )}
+            </div>
+          </Modal>
+        );
+      })()}
+
+      {rechazandoPropuesta && (
+        <ConfirmDialog
+          titulo="Rechazar propuesta"
+          descripcion="Indica el motivo del rechazo (obligatorio)."
+          pedirMotivo
+          tono="danger"
+          onConfirm={(motivo) => rechazarPropuesta(motivo)}
+          onClose={() => setRechazandoPropuesta(false)}
+        />
       )}
 
       {viendoDetalle && (
