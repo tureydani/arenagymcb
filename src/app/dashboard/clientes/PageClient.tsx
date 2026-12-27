@@ -23,8 +23,9 @@ type Cliente = {
   telefono: string;
   email: string | null;
   fecha_nacimiento: string;
-  consentimiento_at: string | null;
-  consentimiento_revocado_at: string | null;
+  consentimiento_at?: string | null;
+  consentimiento_revocado_at?: string | null;
+  consentimiento_vigente?: boolean;
   activo: boolean;
 };
 
@@ -111,6 +112,11 @@ export default function ClientesPage() {
   }
 
   function estadoConsentimiento(c: Cliente): 'FIRMADO' | 'REVOCADO' | 'PENDIENTE' {
+    // ENTRENADOR-only recibe solo `consentimiento_vigente` (sin consentimiento_at/
+    // consentimiento_revocado_at, ocultos por privacidad en /api/clientes).
+    if (typeof c.consentimiento_vigente === 'boolean') {
+      return c.consentimiento_vigente ? 'FIRMADO' : 'PENDIENTE';
+    }
     if (!c.consentimiento_at) return 'PENDIENTE';
     return c.consentimiento_revocado_at ? 'REVOCADO' : 'FIRMADO';
   }
