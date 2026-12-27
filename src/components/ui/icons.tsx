@@ -77,3 +77,16 @@ export function IconX() {
     </svg>
   );
 }
+
+export function IconSparkles() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+      <path
+        d="M12 3l1.8 4.6L18 9.5l-4.2 1.9L12 16l-1.8-4.6L6 9.5l4.2-1.9L12 3Z"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <path d="M19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9L19 15Z" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
