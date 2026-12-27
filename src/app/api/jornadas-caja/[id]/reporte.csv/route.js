@@ -2,11 +2,12 @@ import { NextResponse } from 'next/server';
 import { obtenerResumenJornada } from '@/lib/db/resumenJornada';
 import { listarMovimientosUnificados } from '@/lib/db/movimientosUnificados';
 import { JornadaCaja, Personal } from '@/lib/db/models';
-import { construirCsvSecciones } from '@/lib/csv';
-import { fechaBoliviaISO, horaBolivia24 } from '@/lib/fechaBolivia';
+import { construirCsvSeccionesUtf16 } from '@/lib/csv';
+import { fechaBoliviaISO, horaBolivia24, fechaHoraBolivia } from '@/lib/fechaBolivia';
 import { verificarAuthPersonal, exigirPermiso } from '@/lib/auth/personalAuth';
 
 const ENCABEZADOS_MOVIMIENTOS = ['Fecha', 'Hora', 'Tipo', 'Concepto', 'Canal', 'Categoría', 'Monto (Bs)', 'Responsable', 'Anulado'];
+const ENCABEZADOS_ANULACIONES = ['Fecha', 'Origen', 'Monto (Bs)', 'Motivo', 'Anuló'];
 
 function nombreCompleto(personal) {
   return personal ? `${personal.nombre} ${personal.apellido}` : '';
@@ -37,17 +38,17 @@ export async function GET(request, { params }) {
 
   const { data: movimientos } = await listarMovimientosUnificados(idJornada, { todos: true });
 
-  // Sección 1: encabezado informativo de la jornada (quién la abrió/cerró y
-  // cuándo), para no tener que repetir el id de jornada en cada fila del
-  // detalle como antes.
+  // Sección 1: encabezado informativo de la jornada -- mismos datos y mismo
+  // orden que "Datos de la jornada" en el PDF, para que ambos reportes
+  // cuenten la misma historia aunque cambie el formato de salida.
   const seccionInfo = [
     ['Jornada', `#${idJornada}`],
     ['Estado', resumen.estado],
-    ['Fecha apertura', fechaBoliviaISO(jornada.fecha_apertura)],
+    ['Apertura', `${fechaBoliviaISO(jornada.fecha_apertura)} ${horaBolivia24(jornada.fecha_apertura)}`],
     ['Responsable apertura', nombreCompleto(jornada.personalApertura)],
   ];
   if (jornada.fecha_cierre) {
-    seccionInfo.push(['Fecha cierre', fechaBoliviaISO(jornada.fecha_cierre)]);
+    seccionInfo.push(['Cierre', `${fechaBoliviaISO(jornada.fecha_cierre)} ${horaBolivia24(jornada.fecha_cierre)}`]);
     seccionInfo.push(['Responsable cierre', nombreCompleto(jornada.personalCierre)]);
   }
 
@@ -83,11 +84,36 @@ export async function GET(request, { params }) {
     ['Diferencia', resumen.diferencia === null ? '' : fmt(resumen.diferencia)],
   ];
 
-  const csv = construirCsvSecciones([seccionInfo, [ENCABEZADOS_MOVIMIENTOS, ...filasMovimientos], seccionResumen]);
+  const secciones = [seccionInfo, [ENCABEZADOS_MOVIMIENTOS, ...filasMovimientos], seccionResumen];
+
+  // Sección 4 (opcional): anulaciones posteriores al cierre, igual que en
+  // el PDF -- aparte del detalle principal, porque ya no forman parte de
+  // los totales de la jornada.
+  const detalleAnulaciones = resumen.anulaciones_posteriores?.detalle || [];
+  if (detalleAnulaciones.length > 0) {
+    secciones.push([
+      ENCABEZADOS_ANULACIONES,
+      ...detalleAnulaciones.map((a) => [
+        fechaHoraBolivia(a.anulado_at),
+        `${a.origen} #${a.id}`,
+        fmt(a.monto),
+        a.motivo,
+        a.anulado_por,
+      ]),
+    ]);
+  }
+
+  // Sección 5: pie, mismo dato que el PDF ("Generado el ... por ...").
+  secciones.push([
+    ['Generado el', fechaHoraBolivia(new Date())],
+    ['Exportado por', `${payload.nombre} ${payload.apellido}`],
+  ]);
+
+  const csv = construirCsvSeccionesUtf16(secciones);
 
   return new NextResponse(csv, {
     headers: {
-      'Content-Type': 'text/csv; charset=utf-8',
+      'Content-Type': 'text/csv; charset=utf-16le',
       'Content-Disposition': `attachment; filename="jornada-${idJornada}.csv"`,
     },
   });

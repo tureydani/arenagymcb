@@ -161,14 +161,17 @@ describe('Criterio 4: panel, PDF y CSV coinciden entre sí (y con la vista en AB
       reqGet(`http://localhost/api/jornadas-caja/${id_jornada}/reporte.csv`, token),
       { params: Promise.resolve({ id: String(id_jornada) }) }
     );
-    const csvTexto = await csvRes.text();
-    const lineaEsperado = csvTexto.split('\r\n').find((l) => l.startsWith('Efectivo esperado;'));
-    const lineaContado = csvTexto.split('\r\n').find((l) => l.startsWith('Efectivo contado;'));
-    const lineaDiferencia = csvTexto.split('\r\n').find((l) => l.startsWith('Diferencia;'));
+    // UTF-16LE con BOM, no UTF-8: se decodifica manualmente desde los bytes
+    // crudos (`res.text()` asumiría UTF-8 y produciría texto ilegible).
+    const csvBytes = new Uint8Array(await csvRes.arrayBuffer());
+    const csvTexto = Buffer.from(csvBytes).toString('utf16le').slice(1);
+    const lineaEsperado = csvTexto.split('\r\n').find((l) => l.startsWith('Efectivo esperado\t'));
+    const lineaContado = csvTexto.split('\r\n').find((l) => l.startsWith('Efectivo contado\t'));
+    const lineaDiferencia = csvTexto.split('\r\n').find((l) => l.startsWith('Diferencia\t'));
 
-    expect(Number(lineaEsperado?.split(';')[1])).toBe(Number(resumenHttp.efectivo_esperado));
-    expect(Number(lineaContado?.split(';')[1])).toBe(Number(resumenHttp.efectivo_contado));
-    expect(Number(lineaDiferencia?.split(';')[1])).toBe(Number(resumenHttp.diferencia));
+    expect(Number(lineaEsperado?.split('\t')[1])).toBe(Number(resumenHttp.efectivo_esperado));
+    expect(Number(lineaContado?.split('\t')[1])).toBe(Number(resumenHttp.efectivo_contado));
+    expect(Number(lineaDiferencia?.split('\t')[1])).toBe(Number(resumenHttp.diferencia));
 
     const jornada = await JornadaCaja.findByPk(id_jornada);
     const pdfBuffer = await generarReportePdfJornada({
