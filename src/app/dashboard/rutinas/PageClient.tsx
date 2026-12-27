@@ -16,6 +16,7 @@ import { IconBan, IconEye, IconPencil } from '@/components/ui/icons';
 
 type Rutina = {
   id_rutina: number;
+  id_cliente: number;
   nombre: string;
   objetivo: string | null;
   estado: 'ACTIVA' | 'ARCHIVADA';
@@ -41,6 +42,26 @@ type RutinaDetalle = Rutina & { ejercicios: EjercicioDTO[] };
 
 type OpcionCliente = { id: number; nombre: string };
 type OpcionMaquina = { id_maquina: number; nombre: string };
+
+type EvaluacionOpcion = { id_evaluacion: number; fecha: string; enfoque: string | null };
+
+type EjercicioPropuesto = {
+  id_maquina: number;
+  dia: number;
+  orden: number;
+  series: number;
+  repeticiones: number;
+  descanso_seg: number | null;
+  notas: string | null;
+};
+
+type Propuesta = {
+  id_propuesta: number;
+  id_cliente: number;
+  estado: 'PENDIENTE' | 'ACEPTADA' | 'MODIFICADA' | 'RECHAZADA' | 'ERROR_IA';
+  respuesta_ia: { ejercicios?: EjercicioPropuesto[]; error?: string };
+  fecha_solicitud: string;
+};
 
 type ItemForm = {
   dia: number;
@@ -108,6 +129,12 @@ export default function RutinasPage() {
         }))
       )
     );
+  }, [modalAbierto]);
+
+  // Las máquinas también las necesita el modal de "Revisar propuesta" (Task 6),
+  // que puede abrirse sin haber abierto antes "Asignar rutina", así que se
+  // cargan una sola vez al montar la página en vez de atarlas a modalAbierto.
+  useEffect(() => {
     api.get('/maquinas', { params: { limit: 100 } }).then(({ data }) =>
       setMaquinas(
         data.data
@@ -115,7 +142,7 @@ export default function RutinasPage() {
           .map((m: { id_maquina: number; nombre: string }) => ({ id_maquina: m.id_maquina, nombre: m.nombre }))
       )
     );
-  }, [modalAbierto]);
+  }, []);
 
   function actualizarItem(indice: number, cambios: Partial<ItemForm>) {
     setItems((actuales) => actuales.map((it, i) => (i === indice ? { ...it, ...cambios } : it)));
