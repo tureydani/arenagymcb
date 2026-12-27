@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import api from '@/utils/api';
 import { useCrudResource } from '@/hooks/useCrudResource';
 import { useToast } from '@/components/ui/Toast';
@@ -9,10 +9,14 @@ import SearchBar from '@/components/ui/SearchBar';
 import Pagination from '@/components/ui/Pagination';
 import Button from '@/components/ui/Button';
 import Modal from '@/components/ui/Modal';
+import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import FormField, { inputClass } from '@/components/ui/FormField';
+import RowActionButton from '@/components/ui/RowActionButton';
+import { IconClock, IconSparkles } from '@/components/ui/icons';
 
 type Evaluacion = {
   id_evaluacion: number;
+  id_cliente: number;
   fecha: string;
   peso_kg: string | null;
   altura_cm: string | null;
@@ -29,6 +33,53 @@ type Evaluacion = {
 };
 
 type OpcionCliente = { id: number; nombre: string };
+type OpcionMaquina = { id_maquina: number; nombre: string };
+
+type EjercicioPropuesto = {
+  id_maquina: number;
+  dia: number;
+  orden: number;
+  series: number;
+  repeticiones: number;
+  descanso_seg: number | null;
+  notas: string | null;
+};
+
+type Propuesta = {
+  id_propuesta: number;
+  id_cliente: number;
+  estado: 'PENDIENTE' | 'ACEPTADA' | 'MODIFICADA' | 'RECHAZADA' | 'ERROR_IA';
+  respuesta_ia: { ejercicios?: EjercicioPropuesto[]; error?: string };
+  fecha_solicitud: string;
+  cliente?: { nombre: string; apellido: string };
+};
+
+const DIAS = [1, 2, 3, 4, 5, 6, 7];
+const DIAS_LABEL: Record<number, string> = {
+  1: 'Lunes',
+  2: 'Martes',
+  3: 'Miércoles',
+  4: 'Jueves',
+  5: 'Viernes',
+  6: 'Sábado',
+  7: 'Domingo',
+};
+
+const ESTADO_PROPUESTA_LABEL: Record<Propuesta['estado'], string> = {
+  PENDIENTE: 'Pendiente',
+  ACEPTADA: 'Aceptada',
+  MODIFICADA: 'Modificada',
+  RECHAZADA: 'Rechazada',
+  ERROR_IA: 'Error de IA',
+};
+
+const ESTADO_PROPUESTA_ESTILO: Record<Propuesta['estado'], string> = {
+  PENDIENTE: 'bg-[var(--warning-bg)] text-[var(--warning)]',
+  ACEPTADA: 'bg-[var(--success-bg)] text-[var(--success)]',
+  MODIFICADA: 'bg-[var(--success-bg)] text-[var(--success)]',
+  RECHAZADA: 'bg-[var(--danger-bg)] text-[var(--danger)]',
+  ERROR_IA: 'bg-[var(--danger-bg)] text-[var(--danger)]',
+};
 
 const ENFOQUES = [
   { value: 'HIPERTROFIA', label: 'Hipertrofia' },
@@ -65,6 +116,20 @@ export default function EvaluacionesPage() {
 
   const [modalAbierto, setModalAbierto] = useState(false);
   const [clientes, setClientes] = useState<OpcionCliente[]>([]);
+  const [maquinas, setMaquinas] = useState<OpcionMaquina[]>([]);
+
+  const [solicitandoPropuestaId, setSolicitandoPropuestaId] = useState<number | null>(null);
+
+  const [viendoPropuestasDe, setViendoPropuestasDe] = useState<Evaluacion | null>(null);
+  const [propuestas, setPropuestas] = useState<Propuesta[]>([]);
+  const [cargandoPropuestas, setCargandoPropuestas] = useState(false);
+  const [errorPropuestas, setErrorPropuestas] = useState<string | null>(null);
+  const idClientePropuestasRef = useRef<number | null>(null);
+
+  const [revisando, setRevisando] = useState<Propuesta | null>(null);
+  const [cumpleRubrica, setCumpleRubrica] = useState<boolean | null>(null);
+  const [procesandoRevision, setProcesandoRevision] = useState(false);
+  const [rechazandoPropuesta, setRechazandoPropuesta] = useState(false);
 
   useEffect(() => {
     if (!modalAbierto) return;
@@ -77,6 +142,98 @@ export default function EvaluacionesPage() {
       )
     );
   }, [modalAbierto]);
+
+  // Las necesita el modal de "Revisar propuesta", que puede abrirse sin
+  // haber abierto antes "Registrar evaluación", así que se cargan una sola
+  // vez al montar la página en vez de atarlas a modalAbierto.
+  useEffect(() => {
+    api.get('/maquinas', { params: { limit: 100 } }).then(({ data }) =>
+      setMaquinas(
+        data.data
+          .filter((m: { activo: boolean }) => m.activo)
+          .map((m: { id_maquina: number; nombre: string }) => ({ id_maquina: m.id_maquina, nombre: m.nombre }))
+      )
+    );
+  }, []);
+
+  async function solicitarPropuesta(ev: Evaluacion) {
+    if (solicitandoPropuestaId !== null) return;
+    setSolicitandoPropuestaId(ev.id_evaluacion);
+    try {
+      const { data } = await api.post('/propuestas-rutina', { id_evaluacion: ev.id_evaluacion });
+      if (data.estado === 'ERROR_IA') {
+        mostrar(data.respuesta_ia?.error ?? 'La IA no pudo generar una propuesta válida.', 'error');
+      } else {
+        mostrar('Propuesta solicitada. Revísala en "Ver propuestas IA".');
+      }
+    } catch (err) {
+      mostrar(mensajeError(err), 'error');
+    } finally {
+      setSolicitandoPropuestaId(null);
+    }
+  }
+
+  async function cargarPropuestas(idCliente: number) {
+    idClientePropuestasRef.current = idCliente;
+    setPropuestas([]);
+    setErrorPropuestas(null);
+    setCargandoPropuestas(true);
+    try {
+      const { data } = await api.get('/propuestas-rutina', { params: { id_cliente: idCliente } });
+      if (idClientePropuestasRef.current !== idCliente) return; // una petición más nueva ya la reemplazó
+      setPropuestas(data);
+    } catch (err) {
+      if (idClientePropuestasRef.current !== idCliente) return;
+      setErrorPropuestas(mensajeError(err));
+    } finally {
+      if (idClientePropuestasRef.current === idCliente) setCargandoPropuestas(false);
+    }
+  }
+
+  function abrirVerPropuestas(ev: Evaluacion) {
+    setViendoPropuestasDe(ev);
+    cargarPropuestas(ev.id_cliente);
+  }
+
+  function abrirRevisar(p: Propuesta) {
+    setRevisando(p);
+    setCumpleRubrica(null);
+  }
+
+  async function aceptarPropuesta() {
+    if (!revisando) return;
+    setProcesandoRevision(true);
+    try {
+      await api.patch(`/propuestas-rutina/${revisando.id_propuesta}/revisar`, {
+        decision: 'ACEPTAR',
+        cumple_rubrica: cumpleRubrica,
+      });
+      mostrar('Rutina asignada correctamente');
+      setRevisando(null);
+      setViendoPropuestasDe(null);
+    } catch (err) {
+      mostrar(mensajeError(err), 'error');
+    } finally {
+      setProcesandoRevision(false);
+    }
+  }
+
+  async function rechazarPropuesta(motivo?: string) {
+    if (!revisando) return;
+    try {
+      await api.patch(`/propuestas-rutina/${revisando.id_propuesta}/revisar`, {
+        decision: 'RECHAZAR',
+        motivo_rechazo: motivo,
+        cumple_rubrica: cumpleRubrica,
+      });
+      mostrar('Propuesta rechazada');
+      const idCliente = revisando.id_cliente;
+      setRevisando(null);
+      await cargarPropuestas(idCliente);
+    } catch (err) {
+      mostrar(mensajeError(err), 'error');
+    }
+  }
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -144,6 +301,16 @@ export default function EvaluacionesPage() {
           idKey={(e) => e.id_evaluacion}
           cargando={cargando}
           mensajeVacio="No hay evaluaciones registradas."
+          acciones={(e) => (
+            <>
+              <RowActionButton titulo="Generar propuesta con IA" onClick={() => solicitarPropuesta(e)}>
+                <IconSparkles />
+              </RowActionButton>
+              <RowActionButton titulo="Ver propuestas IA" onClick={() => abrirVerPropuestas(e)}>
+                <IconClock />
+              </RowActionButton>
+            </>
+          )}
         />
         <Pagination page={page} limit={limit} total={total} onPageChange={setPage} />
       </div>
@@ -208,6 +375,108 @@ export default function EvaluacionesPage() {
             </div>
           </form>
         </Modal>
+      )}
+
+      {viendoPropuestasDe && (
+        <Modal
+          titulo={`Propuestas IA — ${viendoPropuestasDe.cliente.nombre} ${viendoPropuestasDe.cliente.apellido}`}
+          onClose={() => setViendoPropuestasDe(null)}
+          ancho="max-w-lg"
+        >
+          {cargandoPropuestas ? (
+            <p className="text-sm text-[var(--text-secondary)]">Cargando…</p>
+          ) : errorPropuestas ? (
+            <p className="text-sm text-[var(--danger)]">{errorPropuestas}</p>
+          ) : propuestas.length === 0 ? (
+            <p className="text-sm text-[var(--text-secondary)]">Este cliente no tiene propuestas generadas.</p>
+          ) : (
+            <div className="flex max-h-[60vh] flex-col gap-2 overflow-y-auto">
+              {propuestas.map((p) => (
+                <div key={p.id_propuesta} className="flex items-center justify-between rounded-md border border-[var(--surface-border)] p-2">
+                  <div>
+                    <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${ESTADO_PROPUESTA_ESTILO[p.estado]}`}>
+                      {ESTADO_PROPUESTA_LABEL[p.estado]}
+                    </span>
+                    <span className="ml-2 text-sm text-[var(--text-secondary)]">{p.fecha_solicitud}</span>
+                  </div>
+                  {(p.estado === 'PENDIENTE' || p.estado === 'ERROR_IA') && (
+                    <Button variante="secondary" onClick={() => abrirRevisar(p)}>
+                      Revisar
+                    </Button>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </Modal>
+      )}
+
+      {revisando && (() => {
+        const esError = revisando.estado === 'ERROR_IA';
+        const porDia = new Map<number, EjercicioPropuesto[]>();
+        for (const ej of revisando.respuesta_ia.ejercicios ?? []) {
+          porDia.set(ej.dia, [...(porDia.get(ej.dia) ?? []), ej]);
+        }
+        const tituloCliente = revisando.cliente ? ` — ${revisando.cliente.nombre} ${revisando.cliente.apellido}` : '';
+        return (
+          <Modal
+            titulo={`Revisar propuesta #${revisando.id_propuesta}${tituloCliente}`}
+            onClose={() => setRevisando(null)}
+            ancho="max-w-lg"
+          >
+            {esError ? (
+              <p className="rounded-md bg-[var(--danger-bg)] p-3 text-sm text-[var(--danger)]">
+                {revisando.respuesta_ia.error ?? 'La IA no pudo generar una propuesta válida.'}
+              </p>
+            ) : (
+              <div className="flex max-h-[55vh] flex-col gap-3 overflow-y-auto">
+                {DIAS.filter((d) => porDia.has(d)).map((dia) => (
+                  <div key={dia}>
+                    <p className="text-sm font-medium">{DIAS_LABEL[dia]}</p>
+                    {porDia
+                      .get(dia)!
+                      .sort((a, b) => a.orden - b.orden)
+                      .map((ej, i) => (
+                        <p key={i} className="text-sm text-[var(--text-secondary)]">
+                          {ej.orden}. {maquinas.find((m) => m.id_maquina === ej.id_maquina)?.nombre ?? `Máquina #${ej.id_maquina}`} —{' '}
+                          {ej.series}x{ej.repeticiones}
+                        </p>
+                      ))}
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {!esError && (
+              <label className="mt-4 flex items-center gap-2 text-sm">
+                <input type="checkbox" checked={cumpleRubrica ?? false} onChange={(e) => setCumpleRubrica(e.target.checked)} />
+                Cumple la rúbrica de calidad
+              </label>
+            )}
+
+            <div className="mt-4 flex justify-end gap-2">
+              <Button variante="secondary" onClick={() => setRechazandoPropuesta(true)}>
+                Rechazar
+              </Button>
+              {!esError && (
+                <Button onClick={aceptarPropuesta} disabled={procesandoRevision}>
+                  {procesandoRevision ? 'Asignando…' : 'Aceptar y asignar rutina'}
+                </Button>
+              )}
+            </div>
+          </Modal>
+        );
+      })()}
+
+      {rechazandoPropuesta && (
+        <ConfirmDialog
+          titulo="Rechazar propuesta"
+          descripcion="Indica el motivo del rechazo (obligatorio)."
+          pedirMotivo
+          tono="danger"
+          onConfirm={(motivo) => rechazarPropuesta(motivo)}
+          onClose={() => setRechazandoPropuesta(false)}
+        />
       )}
     </div>
   );
