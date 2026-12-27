@@ -12,7 +12,7 @@ import Modal from '@/components/ui/Modal';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import FormField, { inputClass } from '@/components/ui/FormField';
 import RowActionButton from '@/components/ui/RowActionButton';
-import { IconBan, IconEye, IconPencil, IconSparkles } from '@/components/ui/icons';
+import { IconBan, IconClock, IconEye, IconPencil, IconSparkles } from '@/components/ui/icons';
 
 type Rutina = {
   id_rutina: number;
@@ -85,6 +85,22 @@ const DIAS_LABEL: Record<number, string> = {
   7: 'Domingo',
 };
 
+const ESTADO_PROPUESTA_LABEL: Record<Propuesta['estado'], string> = {
+  PENDIENTE: 'Pendiente',
+  ACEPTADA: 'Aceptada',
+  MODIFICADA: 'Modificada',
+  RECHAZADA: 'Rechazada',
+  ERROR_IA: 'Error de IA',
+};
+
+const ESTADO_PROPUESTA_ESTILO: Record<Propuesta['estado'], string> = {
+  PENDIENTE: 'bg-[var(--warning-bg)] text-[var(--warning)]',
+  ACEPTADA: 'bg-[var(--success-bg)] text-[var(--success)]',
+  MODIFICADA: 'bg-[var(--success-bg)] text-[var(--success)]',
+  RECHAZADA: 'bg-[var(--danger-bg)] text-[var(--danger)]',
+  ERROR_IA: 'bg-[var(--danger-bg)] text-[var(--danger)]',
+};
+
 function mensajeError(err: unknown): string {
   return (err as { response?: { data?: { error?: string } } })?.response?.data?.error ?? 'Ocurrió un error';
 }
@@ -115,6 +131,10 @@ export default function RutinasPage() {
   const [evaluacionesDisponibles, setEvaluacionesDisponibles] = useState<EvaluacionOpcion[]>([]);
   const [cargandoEvaluaciones, setCargandoEvaluaciones] = useState(false);
   const [solicitandoEvaluacionId, setSolicitandoEvaluacionId] = useState<number | null>(null);
+
+  const [viendoPropuestasDe, setViendoPropuestasDe] = useState<Rutina | null>(null);
+  const [propuestas, setPropuestas] = useState<Propuesta[]>([]);
+  const [cargandoPropuestas, setCargandoPropuestas] = useState(false);
 
   function abrirModal() {
     setIdCliente('');
@@ -148,6 +168,27 @@ export default function RutinasPage() {
     } finally {
       setSolicitandoEvaluacionId(null);
     }
+  }
+
+  async function cargarPropuestas(idCliente: number) {
+    setCargandoPropuestas(true);
+    try {
+      const { data } = await api.get('/propuestas-rutina', { params: { id_cliente: idCliente } });
+      setPropuestas(data);
+    } catch (err) {
+      mostrar(mensajeError(err), 'error');
+    } finally {
+      setCargandoPropuestas(false);
+    }
+  }
+
+  function abrirVerPropuestas(r: Rutina) {
+    setViendoPropuestasDe(r);
+    cargarPropuestas(r.id_cliente);
+  }
+
+  function abrirRevisar(_p: Propuesta) {
+    // Reemplazado por la implementación completa en la Task 6.
   }
 
   useEffect(() => {
@@ -318,6 +359,9 @@ export default function RutinasPage() {
               <RowActionButton titulo="Generar propuesta con IA" onClick={() => abrirGenerarPropuesta(r)}>
                 <IconSparkles />
               </RowActionButton>
+              <RowActionButton titulo="Ver propuestas IA" onClick={() => abrirVerPropuestas(r)}>
+                <IconClock />
+              </RowActionButton>
               <RowActionButton titulo="Editar nombre/objetivo" onClick={() => setEditando(r)}>
                 <IconPencil />
               </RowActionButton>
@@ -469,6 +513,38 @@ export default function RutinasPage() {
                   <Button onClick={() => solicitarPropuesta(ev.id_evaluacion)} disabled={solicitandoEvaluacionId !== null}>
                     {solicitandoEvaluacionId === ev.id_evaluacion ? 'Solicitando…' : 'Solicitar'}
                   </Button>
+                </div>
+              ))}
+            </div>
+          )}
+        </Modal>
+      )}
+
+      {viendoPropuestasDe && (
+        <Modal
+          titulo={`Propuestas IA — ${viendoPropuestasDe.cliente.nombre} ${viendoPropuestasDe.cliente.apellido}`}
+          onClose={() => setViendoPropuestasDe(null)}
+          ancho="max-w-lg"
+        >
+          {cargandoPropuestas ? (
+            <p className="text-sm text-[var(--text-secondary)]">Cargando…</p>
+          ) : propuestas.length === 0 ? (
+            <p className="text-sm text-[var(--text-secondary)]">Este cliente no tiene propuestas generadas.</p>
+          ) : (
+            <div className="flex flex-col gap-2">
+              {propuestas.map((p) => (
+                <div key={p.id_propuesta} className="flex items-center justify-between rounded-md border border-[var(--surface-border)] p-2">
+                  <div>
+                    <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${ESTADO_PROPUESTA_ESTILO[p.estado]}`}>
+                      {ESTADO_PROPUESTA_LABEL[p.estado]}
+                    </span>
+                    <span className="ml-2 text-sm text-[var(--text-secondary)]">{p.fecha_solicitud}</span>
+                  </div>
+                  {(p.estado === 'PENDIENTE' || p.estado === 'ERROR_IA') && (
+                    <Button variante="secondary" onClick={() => abrirRevisar(p)}>
+                      Revisar
+                    </Button>
+                  )}
                 </div>
               ))}
             </div>
